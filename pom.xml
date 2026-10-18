@@ -45,6 +45,12 @@
     </dependencies>
 
     <build>
+        <sourceDirectory>client/main/java</sourceDirectory>
+        <resources>
+            <resource>
+                <directory>client/main/resources</directory>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
