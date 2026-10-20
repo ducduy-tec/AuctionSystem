@@ -1,11 +1,16 @@
 package com.auction.client.controller;
 
 import javafx.fxml.FXML;
+import javafx.fxml.FXMLLoader;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
-import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
+import javafx.stage.Stage;
+
+import java.io.IOException;
+import java.util.Objects;
 
 public class LoginController {
     @FXML private TextField usernameField;
@@ -27,7 +32,13 @@ public class LoginController {
             return;
         }
     }
-    @FXML private void handleRegister() {
+    @FXML
+    private void handleRegister() throws IOException {
+        Parent root = FXMLLoader.load(Objects.requireNonNull(
+                getClass().getResource("/com/auction/client/fxml/Signup.fxml")));
+        Stage stage = (Stage) loginButton.getScene().getWindow();
+        stage.getScene().setRoot(root);
+        stage.setTitle("Auction System — Đăng ký");
     }
     @FXML private void handleForgotPassword() {
     }
