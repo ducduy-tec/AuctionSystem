@@ -1,16 +1,13 @@
 package com.auction.client.controller;
 
+import com.auction.client.util.SceneNavigator;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
-import javafx.stage.Stage;
 
 import java.io.IOException;
-import java.util.Objects;
 
 public class SignupController {
 
@@ -29,7 +26,7 @@ public class SignupController {
         confirmPasswordField.textProperty().addListener((obs, oldVal, newVal) -> hideError());
     }
 
-    @FXML private void handleSignup() {
+    @FXML private void handleSignup() throws IOException {
         String username = text(usernameField);
         String email = text(emailField);
         String password = passwordField.getText() == null ? "" : passwordField.getText();
@@ -52,17 +49,11 @@ public class SignupController {
             return;
         }
         hideError();
+        SceneNavigator.goHome(signupButton);
     }
 
     @FXML private void handleLogin() throws IOException {
-        switchScene("/com/auction/client/fxml/Login.fxml", "Auction System — Đăng nhập");
-    }
-
-    private void switchScene(String fxml, String title) throws IOException {
-        Parent root = FXMLLoader.load(Objects.requireNonNull(getClass().getResource(fxml)));
-        Stage stage = (Stage) signupButton.getScene().getWindow();
-        stage.getScene().setRoot(root);
-        stage.setTitle(title);
+        SceneNavigator.switchRoot(signupButton, "/com/auction/client/fxml/Login.fxml", "Auction System — Đăng nhập");
     }
 
     private static String text(TextField field) {

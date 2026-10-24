@@ -1,0 +1,54 @@
+package com.auction.client.controller;
+
+import com.auction.client.model.AuctionItem;
+import com.auction.client.model.AuctionStatus;
+import javafx.css.PseudoClass;
+import javafx.fxml.FXML;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelWriter;
+import javafx.scene.image.WritableImage;
+import javafx.scene.paint.Color;
+
+public class AuctionCardController {
+    private static final PseudoClass URGENT = PseudoClass.getPseudoClass("urgent");
+
+    @FXML private ImageView imageView;
+    @FXML private Label imageCaption;
+    @FXML private Label nameLabel;
+    @FXML private Label statusLabel;
+    @FXML private Label priceLabel;
+    @FXML private Label bidCountLabel;
+    @FXML private Label countdownLabel;
+    @FXML private Button enterRoomButton;
+
+    private AuctionItem item;
+
+    public void setItem(AuctionItem item) {
+        this.item = item;
+        nameLabel.setText(item.getName());
+        imageCaption.setText(item.getCategory());
+        refresh();
+    }
+
+    public void refresh() {
+        if (item == null) {
+            return;
+        }
+        statusLabel.setText(item.getStatus().getLabel());
+        priceLabel.setText(item.formattedPrice());
+        bidCountLabel.setText(item.formattedBidCount());
+        countdownLabel.setText(item.formattedRemaining());
+        countdownLabel.pseudoClassStateChanged(
+                URGENT,
+                item.getStatus() == AuctionStatus.RUNNING && item.getRemainingSeconds() <= 3600);
+        enterRoomButton.setDisable(!item.canEnterRoom());
+    }
+
+    @FXML
+    private void handleEnterRoom() {
+        // Phòng đấu giá sẽ được nối sau
+    }
+
+}

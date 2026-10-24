@@ -1,0 +1,328 @@
+.home-root {
+    -fx-background-color: #0b0d10;
+    -fx-font-family: "Segoe UI", "SF Pro Display", system-ui, sans-serif;
+}
+
+.top-navbar {
+    -fx-background-color: #14171c;
+    -fx-padding: 14 20;
+    -fx-border-color: transparent transparent #2a2e36 transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-alignment: center-left;
+}
+
+.brand-title {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-letter-spacing: 0.28em;
+    -fx-text-fill: #3d9a5f;
+    -fx-padding: 0 8 0 0;
+}
+
+.search-field {
+    -fx-background-color: #121418;
+    -fx-background-radius: 10;
+    -fx-border-color: #343a44;
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-text-fill: #f2f4f7;
+    -fx-prompt-text-fill: #6d7480;
+    -fx-padding: 10 14;
+    -fx-font-size: 13px;
+    -fx-pref-width: 280;
+}
+
+.search-field:focused {
+    -fx-border-color: #3d9a5f;
+}
+
+.dark-combo {
+    -fx-background-color: #121418;
+    -fx-background-radius: 10;
+    -fx-border-color: #343a44;
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-padding: 2 4;
+}
+
+.dark-combo .list-cell {
+    -fx-text-fill: #f2f4f7;
+    -fx-background-color: transparent;
+}
+
+.dark-combo .arrow-button {
+    -fx-background-color: transparent;
+}
+
+.dark-combo .arrow {
+    -fx-background-color: #8b919a;
+}
+
+.combo-box-popup .list-view {
+    -fx-background-color: #1a1d22;
+    -fx-border-color: #2a2e36;
+}
+
+.combo-box-popup .list-view .list-cell {
+    -fx-text-fill: #f2f4f7;
+    -fx-background-color: #1a1d22;
+}
+
+.combo-box-popup .list-view .list-cell:hover,
+.combo-box-popup .list-view .list-cell:filled:selected {
+    -fx-background-color: #2f7d4e;
+}
+
+.balance-caption {
+    -fx-text-fill: #8b919a;
+    -fx-font-size: 11px;
+}
+
+.balance-value {
+    -fx-text-fill: #f2f4f7;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.live-badge {
+    -fx-background-color: #122218;
+    -fx-background-radius: 999;
+    -fx-padding: 6 12;
+    -fx-border-color: #1f5c38;
+    -fx-border-radius: 999;
+}
+
+.live-label {
+    -fx-text-fill: #4fb572;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.profile-button {
+    -fx-background-color: transparent;
+    -fx-border-color: #3d9a5f;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-text-fill: #d8f3e2;
+    -fx-padding: 8 14;
+    -fx-cursor: hand;
+}
+
+.profile-button:hover {
+    -fx-background-color: #1a3324;
+}
+
+.sidebar {
+    -fx-background-color: #12151a;
+    -fx-padding: 18 14;
+    -fx-pref-width: 230;
+    -fx-border-color: transparent #2a2e36 transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.sidebar-caption {
+    -fx-text-fill: #6d7480;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-padding: 0 8 6 8;
+}
+
+.nav-item {
+    -fx-background-color: transparent;
+    -fx-text-fill: #c5cad3;
+    -fx-background-radius: 10;
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 10 12;
+    -fx-font-size: 13px;
+    -fx-cursor: hand;
+    -fx-max-width: Infinity;
+}
+
+.nav-item:hover {
+    -fx-background-color: #1b2027;
+    -fx-text-fill: #f2f4f7;
+}
+
+.nav-item-active {
+    -fx-background-color: #1a3324;
+    -fx-text-fill: #4fb572;
+    -fx-font-weight: bold;
+}
+
+.logout-button {
+    -fx-text-fill: #e08a8a;
+}
+
+.logout-button:hover {
+    -fx-background-color: #2a1b1b;
+    -fx-text-fill: #f0a8a8;
+}
+
+.main-scroll {
+    -fx-background-color: transparent;
+    -fx-background: transparent;
+    -fx-padding: 0;
+}
+
+.main-scroll .viewport {
+    -fx-background-color: #0b0d10;
+}
+
+.main-scroll .scroll-bar:vertical {
+    -fx-background-color: transparent;
+}
+
+.main-scroll .scroll-bar:vertical .thumb {
+    -fx-background-color: #2a2e36;
+    -fx-background-radius: 8;
+}
+
+.main-content {
+    -fx-padding: 22 24 28 24;
+}
+
+.content-title {
+    -fx-text-fill: #f2f4f7;
+    -fx-font-size: 22px;
+    -fx-font-weight: bold;
+}
+
+.content-subtitle {
+    -fx-text-fill: #8b919a;
+    -fx-font-size: 13px;
+}
+
+.filter-bar {
+    -fx-padding: 4 0 8 0;
+}
+
+.filter-label {
+    -fx-text-fill: #8b919a;
+    -fx-font-size: 13px;
+    -fx-padding: 0 4 0 0;
+}
+
+.filter-chip {
+    -fx-background-color: #171b21;
+    -fx-text-fill: #c5cad3;
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+    -fx-border-color: #2a2e36;
+    -fx-padding: 6 14;
+    -fx-cursor: hand;
+}
+
+.filter-chip:hover {
+    -fx-border-color: #3d9a5f;
+}
+
+.filter-chip:selected {
+    -fx-background-color: #2f7d4e;
+    -fx-text-fill: #ffffff;
+    -fx-border-color: #2f7d4e;
+    -fx-font-weight: bold;
+}
+
+.auction-flow {
+    -fx-padding: 4 0 12 0;
+}
+
+.auction-card {
+    -fx-background-color: #1a1d22;
+    -fx-background-radius: 16;
+    -fx-border-color: #2a2e36;
+    -fx-border-radius: 16;
+    -fx-border-width: 1;
+    -fx-effect: dropshadow(gaussian, #00000040, 16, 0.12, 0, 6);
+}
+
+.card-image-wrap {
+    -fx-background-radius: 16 16 0 0;
+    -fx-background-color: #121418;
+}
+
+.image-caption {
+    -fx-text-fill: #f2f4f7;
+    -fx-background-color: #00000088;
+    -fx-background-radius: 8;
+    -fx-padding: 4 8;
+    -fx-font-size: 11px;
+    -fx-translate-x: 10;
+    -fx-translate-y: -10;
+}
+
+.card-body {
+    -fx-padding: 14 14 16 14;
+}
+
+.card-title {
+    -fx-text-fill: #f2f4f7;
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+}
+
+.card-status {
+    -fx-text-fill: #8b919a;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.card-price {
+    -fx-text-fill: #4fb572;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.card-meta {
+    -fx-text-fill: #8b919a;
+    -fx-font-size: 12px;
+}
+
+.card-countdown {
+    -fx-text-fill: #d8dee8;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.card-countdown:urgent {
+    -fx-text-fill: #e0a35a;
+}
+
+.room-button {
+    -fx-background-color: #2f7d4e;
+    -fx-background-radius: 10;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-padding: 10 12;
+    -fx-cursor: hand;
+}
+
+.room-button:hover {
+    -fx-background-color: #36915b;
+}
+
+.room-button:pressed {
+    -fx-background-color: #256340;
+}
+
+.room-button:disabled {
+    -fx-background-color: #2a2e36;
+    -fx-text-fill: #8b919a;
+    -fx-opacity: 1;
+}
+
+.empty-state {
+    -fx-padding: 80 20;
+}
+
+.empty-title {
+    -fx-text-fill: #f2f4f7;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.empty-subtitle {
+    -fx-text-fill: #8b919a;
+    -fx-font-size: 13px;
+}

@@ -1,16 +1,13 @@
 package com.auction.client.controller;
 
+import com.auction.client.util.SceneNavigator;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
-import javafx.stage.Stage;
 
 import java.io.IOException;
-import java.util.Objects;
 
 public class LoginController {
     @FXML private TextField usernameField;
@@ -23,7 +20,7 @@ public class LoginController {
         passwordField.textProperty().addListener((obs, oldVal, newVal) -> hideError());
     }
     @FXML
-    private void handleLogin() {
+    private void handleLogin() throws IOException {
         String username = usernameField.getText() == null ? "" : usernameField.getText().trim();
         String password = passwordField.getText() == null ? "" : passwordField.getText();
 
@@ -31,14 +28,12 @@ public class LoginController {
             showError("Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");
             return;
         }
+        hideError();
+        SceneNavigator.goHome(loginButton);
     }
     @FXML
     private void handleRegister() throws IOException {
-        Parent root = FXMLLoader.load(Objects.requireNonNull(
-                getClass().getResource("/com/auction/client/fxml/Signup.fxml")));
-        Stage stage = (Stage) loginButton.getScene().getWindow();
-        stage.getScene().setRoot(root);
-        stage.setTitle("Auction System — Đăng ký");
+        SceneNavigator.switchRoot(loginButton, "/com/auction/client/fxml/Signup.fxml", "Auction System — Đăng ký");
     }
     @FXML private void handleForgotPassword() {
     }
