@@ -110,8 +110,6 @@ public class AuctionDaoImpl implements AuctionDao {
         }
     }
 
-    // -----------------------------------------------------------------------
-
     private void fillParameters(PreparedStatement ps, Auction auction) throws SQLException {
         ps.setString(1, auction.getItemId());
         ps.setString(2, auction.getSellerId());

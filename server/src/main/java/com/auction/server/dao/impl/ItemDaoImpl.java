@@ -120,10 +120,6 @@ public class ItemDaoImpl implements ItemDao {
         }
     }
 
-    // -----------------------------------------------------------------------
-    // Helpers: serialize / deserialize extra_info as simple key=value pairs
-    // -----------------------------------------------------------------------
-
     /** Chuyển các field riêng của từng loại item thành chuỗi lưu vào DB. */
     private String toExtraInfo(Item item) {
         return switch (item) {

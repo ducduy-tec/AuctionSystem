@@ -118,10 +118,6 @@ public class UserDaoImpl implements UserDao {
         }
     }
 
-    // -----------------------------------------------------------------------
-    // Helpers: serialize / deserialize extra_info as simple key=value pairs
-    // -----------------------------------------------------------------------
-
     private String toExtraInfo(User user) {
         return switch (user) {
             case Bidder b  -> "balance=" + b.getBalance() + ";address=" + b.getShippingAddress();
