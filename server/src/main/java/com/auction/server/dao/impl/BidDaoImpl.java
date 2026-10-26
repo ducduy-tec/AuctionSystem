@@ -4,15 +4,13 @@ import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.BidTransaction;
 import com.auction.server.dao.BidDao;
 import com.auction.server.pattern.singleton.DatabaseConnection;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.time.LocalDateTime;
+
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
 public class BidDaoImpl implements BidDao {
+
     private static final String INSERT_SQL =
             "INSERT INTO bids (auction_id, bidder_id, amount, bid_time) VALUES (?, ?, ?, ?)";
     private static final String SELECT_BY_AUCTION_SQL =
@@ -23,14 +21,18 @@ public class BidDaoImpl implements BidDao {
     @Override
     public void insert(BidTransaction bid) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
-            ps.setInt(1, bid.getAuctionId());
-            ps.setInt(2, bid.getBidderId());
-            ps.setDouble(3, bid.getAmount());
+             PreparedStatement ps = conn.prepareStatement(INSERT_SQL, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, bid.getAuctionId());
+            ps.setString(2, bid.getBidderId());
+            ps.setDouble(3, bid.getBidAmount());
             ps.setString(4, bid.getBidTime().toString());
             ps.executeUpdate();
 
-            bid.setId(JdbcUtil.getLastInsertId(conn));
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (keys.next()) {
+                    bid.setId(String.valueOf(keys.getLong(1)));
+                }
+            }
         } catch (SQLException e) {
             throw new DataAccessException(
                     "Không thể ghi lượt đặt giá cho phiên id = " + bid.getAuctionId(), e);
@@ -38,31 +40,25 @@ public class BidDaoImpl implements BidDao {
     }
 
     @Override
-    public List<BidTransaction> findByAuctionId(int auctionId) throws DataAccessException {
-        return query(
-                SELECT_BY_AUCTION_SQL,
-                auctionId,
+    public List<BidTransaction> findByAuctionId(String auctionId) throws DataAccessException {
+        return query(SELECT_BY_AUCTION_SQL, auctionId,
                 "Không thể lấy lịch sử đặt giá của phiên id = " + auctionId);
     }
 
     @Override
-    public List<BidTransaction> findByBidderId(int bidderId) throws DataAccessException {
-        return query(
-                SELECT_BY_BIDDER_SQL,
-                bidderId,
+    public List<BidTransaction> findByBidderId(String bidderId) throws DataAccessException {
+        return query(SELECT_BY_BIDDER_SQL, bidderId,
                 "Không thể lấy lịch sử đặt giá của bidder id = " + bidderId);
     }
 
-    private List<BidTransaction> query(String sql, int param, String errorMessage)
+    private List<BidTransaction> query(String sql, String param, String errorMessage)
             throws DataAccessException {
         List<BidTransaction> bids = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, param);
+            ps.setString(1, param);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    bids.add(mapRow(rs));
-                }
+                while (rs.next()) bids.add(mapRow(rs));
             }
             return bids;
         } catch (SQLException e) {
@@ -71,11 +67,12 @@ public class BidDaoImpl implements BidDao {
     }
 
     private BidTransaction mapRow(ResultSet rs) throws SQLException {
-        return new BidTransaction(
-                rs.getInt("id"),
-                rs.getInt("auction_id"),
-                rs.getInt("bidder_id"),
-                rs.getDouble("amount"),
-                LocalDateTime.parse(rs.getString("bid_time")));
+        String id        = String.valueOf(rs.getLong("id"));
+        String auctionId = String.valueOf(rs.getLong("auction_id"));
+        String bidderId  = String.valueOf(rs.getLong("bidder_id"));
+        double amount    = rs.getDouble("amount");
+        BidTransaction bid = new BidTransaction(id, auctionId, bidderId, amount);
+        bid.setBidTime(java.time.LocalDateTime.parse(rs.getString("bid_time")));
+        return bid;
     }
 }

@@ -2,13 +2,14 @@ package com.auction.server.dao;
 
 import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.user.User;
+
 import java.util.List;
 
 public interface UserDao {
 
     void insert(User user) throws DataAccessException;
 
-    User findById(int id) throws DataAccessException;
+    User findById(String id) throws DataAccessException;
 
     User findByUsername(String username) throws DataAccessException;
 
@@ -16,5 +17,5 @@ public interface UserDao {
 
     void update(User user) throws DataAccessException;
 
-    void delete(int id) throws DataAccessException;
+    void delete(String id) throws DataAccessException;
 }

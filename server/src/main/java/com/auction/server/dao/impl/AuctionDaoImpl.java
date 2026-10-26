@@ -5,35 +5,37 @@ import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
 import com.auction.server.dao.AuctionDao;
 import com.auction.server.pattern.singleton.DatabaseConnection;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Types;
+
+import java.sql.*;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 public class AuctionDaoImpl implements AuctionDao {
+
     private static final String INSERT_SQL =
-            "INSERT INTO auctions (item_id, start_time, end_time, current_price, leader_id, status) "
-                    + "VALUES (?, ?, ?, ?, ?, ?)";
-    private static final String SELECT_BY_ID_SQL = "SELECT * FROM auctions WHERE id = ?";
-    private static final String SELECT_ALL_SQL = "SELECT * FROM auctions";
+            "INSERT INTO auctions (item_id, seller_id, start_time, end_time, current_price, step_price, current_winner_id, status) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+    private static final String SELECT_BY_ID_SQL     = "SELECT * FROM auctions WHERE id = ?";
+    private static final String SELECT_ALL_SQL       = "SELECT * FROM auctions";
     private static final String SELECT_BY_STATUS_SQL = "SELECT * FROM auctions WHERE status = ?";
     private static final String UPDATE_SQL =
-            "UPDATE auctions SET item_id = ?, start_time = ?, end_time = ?, current_price = ?, "
-                    + "leader_id = ?, status = ? WHERE id = ?";
+            "UPDATE auctions SET item_id = ?, seller_id = ?, start_time = ?, end_time = ?, " +
+            "current_price = ?, step_price = ?, current_winner_id = ?, status = ? WHERE id = ?";
     private static final String DELETE_SQL = "DELETE FROM auctions WHERE id = ?";
 
     @Override
     public void insert(Auction auction) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
+             PreparedStatement ps = conn.prepareStatement(INSERT_SQL, Statement.RETURN_GENERATED_KEYS)) {
             fillParameters(ps, auction);
             ps.executeUpdate();
 
-            auction.setId(JdbcUtil.getLastInsertId(conn));
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (keys.next()) {
+                    auction.setId(String.valueOf(keys.getLong(1)));
+                }
+            }
         } catch (SQLException e) {
             throw new DataAccessException(
                     "Không thể thêm phiên đấu giá cho sản phẩm id = " + auction.getItemId(), e);
@@ -41,15 +43,12 @@ public class AuctionDaoImpl implements AuctionDao {
     }
 
     @Override
-    public Auction findById(int id) throws DataAccessException {
+    public Auction findById(String id) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID_SQL)) {
-            ps.setInt(1, id);
+            ps.setString(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return mapRow(rs);
-                }
-                return null;
+                return rs.next() ? mapRow(rs) : null;
             }
         } catch (SQLException e) {
             throw new DataAccessException("Không thể tìm phiên đấu giá có id = " + id, e);
@@ -62,9 +61,7 @@ public class AuctionDaoImpl implements AuctionDao {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(SELECT_ALL_SQL);
              ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                auctions.add(mapRow(rs));
-            }
+            while (rs.next()) auctions.add(mapRow(rs));
             return auctions;
         } catch (SQLException e) {
             throw new DataAccessException("Không thể lấy danh sách phiên đấu giá", e);
@@ -78,9 +75,7 @@ public class AuctionDaoImpl implements AuctionDao {
              PreparedStatement ps = conn.prepareStatement(SELECT_BY_STATUS_SQL)) {
             ps.setString(1, status.name());
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    auctions.add(mapRow(rs));
-                }
+                while (rs.next()) auctions.add(mapRow(rs));
             }
             return auctions;
         } catch (SQLException e) {
@@ -93,7 +88,7 @@ public class AuctionDaoImpl implements AuctionDao {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(UPDATE_SQL)) {
             fillParameters(ps, auction);
-            ps.setInt(7, auction.getId());
+            ps.setString(9, auction.getId());
             if (ps.executeUpdate() == 0) {
                 throw new DataAccessException("Không tìm thấy phiên đấu giá có id = " + auction.getId());
             }
@@ -103,10 +98,10 @@ public class AuctionDaoImpl implements AuctionDao {
     }
 
     @Override
-    public void delete(int id) throws DataAccessException {
+    public void delete(String id) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(DELETE_SQL)) {
-            ps.setInt(1, id);
+            ps.setString(1, id);
             if (ps.executeUpdate() == 0) {
                 throw new DataAccessException("Không tìm thấy phiên đấu giá có id = " + id);
             }
@@ -115,34 +110,41 @@ public class AuctionDaoImpl implements AuctionDao {
         }
     }
 
+    // -----------------------------------------------------------------------
+
     private void fillParameters(PreparedStatement ps, Auction auction) throws SQLException {
-        ps.setInt(1, auction.getItemId());
-        ps.setString(2, auction.getStartTime().toString());
-        ps.setString(3, auction.getEndTime().toString());
-        ps.setDouble(4, auction.getCurrentPrice());
-        if (auction.getLeaderId() == null) {
-            ps.setNull(5, Types.INTEGER); // chưa có người dẫn đầu thì lưu NULL
+        ps.setString(1, auction.getItemId());
+        ps.setString(2, auction.getSellerId());
+        ps.setString(3, auction.getStartTime().toString());
+        ps.setString(4, auction.getEndTime().toString());
+        ps.setDouble(5, auction.getCurrentPrice());
+        ps.setDouble(6, auction.getStepPrice());
+        if (auction.getCurrentWinnerId() == null) {
+            ps.setNull(7, Types.INTEGER);
         } else {
-            ps.setInt(5, auction.getLeaderId());
+            ps.setString(7, auction.getCurrentWinnerId());
         }
-        ps.setString(6, auction.getStatus().name());
+        ps.setString(8, auction.getStatus().name());
     }
 
     private Auction mapRow(ResultSet rs) throws SQLException {
-        int id = rs.getInt("id");
-        int itemId = rs.getInt("item_id");
-        LocalDateTime startTime = LocalDateTime.parse(rs.getString("start_time"));
-        LocalDateTime endTime = LocalDateTime.parse(rs.getString("end_time"));
-        double currentPrice = rs.getDouble("current_price");
+        String id            = String.valueOf(rs.getLong("id"));
+        String itemId        = String.valueOf(rs.getLong("item_id"));
+        String sellerId      = String.valueOf(rs.getLong("seller_id"));
+        double currentPrice  = rs.getDouble("current_price");
+        double stepPrice     = rs.getDouble("step_price");
+        LocalDateTime start  = LocalDateTime.parse(rs.getString("start_time"));
+        LocalDateTime end    = LocalDateTime.parse(rs.getString("end_time"));
 
-        // getInt trả về 0 khi cột là NULL, nên phải hỏi wasNull() để phân biệt.
-        Integer leaderId = null;
-        int leader = rs.getInt("leader_id");
-        if (!rs.wasNull()) {
-            leaderId = leader;
-        }
+        // leader_id có thể NULL
+        long leaderRaw = rs.getLong("current_winner_id");
+        String winnerId = rs.wasNull() ? null : String.valueOf(leaderRaw);
 
         AuctionStatus status = AuctionStatus.valueOf(rs.getString("status"));
-        return new Auction(id, itemId, startTime, endTime, currentPrice, leaderId, status);
+
+        Auction auction = new Auction(id, itemId, sellerId, currentPrice, stepPrice, start, end);
+        auction.setCurrentWinnerId(winnerId);
+        auction.setStatus(status);
+        return auction;
     }
 }

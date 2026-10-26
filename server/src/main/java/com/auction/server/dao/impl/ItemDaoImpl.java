@@ -7,53 +7,53 @@ import com.auction.common.model.item.Item;
 import com.auction.common.model.item.Vehicle;
 import com.auction.server.dao.ItemDao;
 import com.auction.server.pattern.singleton.DatabaseConnection;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
+
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
 public class ItemDaoImpl implements ItemDao {
+
     private static final String INSERT_SQL =
-            "INSERT INTO items (seller_id, type, name, description, starting_price, extra_info) "
-                    + "VALUES (?, ?, ?, ?, ?, ?)";
-    private static final String SELECT_BY_ID_SQL = "SELECT * FROM items WHERE id = ?";
-    private static final String SELECT_ALL_SQL = "SELECT * FROM items";
+            "INSERT INTO items (seller_id, type, title, description, starting_price, extra_info) " +
+            "VALUES (?, ?, ?, ?, ?, ?)";
+    private static final String SELECT_BY_ID_SQL  = "SELECT * FROM items WHERE id = ?";
+    private static final String SELECT_ALL_SQL     = "SELECT * FROM items";
     private static final String SELECT_BY_SELLER_SQL = "SELECT * FROM items WHERE seller_id = ?";
     private static final String UPDATE_SQL =
-            "UPDATE items SET seller_id = ?, type = ?, name = ?, description = ?, "
-                    + "starting_price = ?, extra_info = ? WHERE id = ?";
+            "UPDATE items SET seller_id = ?, type = ?, title = ?, description = ?, " +
+            "starting_price = ?, extra_info = ? WHERE id = ?";
     private static final String DELETE_SQL = "DELETE FROM items WHERE id = ?";
 
     @Override
     public void insert(Item item) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
-            ps.setInt(1, item.getSellerId());
-            ps.setString(2, item.getType());
-            ps.setString(3, item.getName());
+             PreparedStatement ps = conn.prepareStatement(INSERT_SQL, Statement.RETURN_GENERATED_KEYS)) {
+            ps.setString(1, item.getSellerId());
+            ps.setString(2, item.getCategory());
+            ps.setString(3, item.getTitle());
             ps.setString(4, item.getDescription());
             ps.setDouble(5, item.getStartingPrice());
-            ps.setString(6, item.getExtraInfo());
+            ps.setString(6, toExtraInfo(item));
             ps.executeUpdate();
 
-            item.setId(JdbcUtil.getLastInsertId(conn));
+            try (ResultSet keys = ps.getGeneratedKeys()) {
+                if (keys.next()) {
+                    item.setId(String.valueOf(keys.getLong(1)));
+                }
+            }
         } catch (SQLException e) {
-            throw new DataAccessException("Không thể thêm sản phẩm: " + item.getName(), e);
+            throw new DataAccessException("Không thể thêm sản phẩm: " + item.getTitle(), e);
         }
     }
 
     @Override
-    public Item findById(int id) throws DataAccessException {
+    public Item findById(String id) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID_SQL)) {
-            ps.setInt(1, id);
+            ps.setString(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return mapRow(rs);
-                }
-                return null;
+                return rs.next() ? mapRow(rs) : null;
             }
         } catch (SQLException e) {
             throw new DataAccessException("Không thể tìm sản phẩm có id = " + id, e);
@@ -66,9 +66,7 @@ public class ItemDaoImpl implements ItemDao {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(SELECT_ALL_SQL);
              ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                items.add(mapRow(rs));
-            }
+            while (rs.next()) items.add(mapRow(rs));
             return items;
         } catch (SQLException e) {
             throw new DataAccessException("Không thể lấy danh sách sản phẩm", e);
@@ -76,15 +74,13 @@ public class ItemDaoImpl implements ItemDao {
     }
 
     @Override
-    public List<Item> findBySellerId(int sellerId) throws DataAccessException {
+    public List<Item> findBySellerId(String sellerId) throws DataAccessException {
         List<Item> items = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(SELECT_BY_SELLER_SQL)) {
-            ps.setInt(1, sellerId);
+            ps.setString(1, sellerId);
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    items.add(mapRow(rs));
-                }
+                while (rs.next()) items.add(mapRow(rs));
             }
             return items;
         } catch (SQLException e) {
@@ -96,13 +92,13 @@ public class ItemDaoImpl implements ItemDao {
     public void update(Item item) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(UPDATE_SQL)) {
-            ps.setInt(1, item.getSellerId());
-            ps.setString(2, item.getType());
-            ps.setString(3, item.getName());
+            ps.setString(1, item.getSellerId());
+            ps.setString(2, item.getCategory());
+            ps.setString(3, item.getTitle());
             ps.setString(4, item.getDescription());
             ps.setDouble(5, item.getStartingPrice());
-            ps.setString(6, item.getExtraInfo());
-            ps.setInt(7, item.getId());
+            ps.setString(6, toExtraInfo(item));
+            ps.setString(7, item.getId());
             if (ps.executeUpdate() == 0) {
                 throw new DataAccessException("Không tìm thấy sản phẩm có id = " + item.getId());
             }
@@ -112,10 +108,10 @@ public class ItemDaoImpl implements ItemDao {
     }
 
     @Override
-    public void delete(int id) throws DataAccessException {
+    public void delete(String id) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
              PreparedStatement ps = conn.prepareStatement(DELETE_SQL)) {
-            ps.setInt(1, id);
+            ps.setString(1, id);
             if (ps.executeUpdate() == 0) {
                 throw new DataAccessException("Không tìm thấy sản phẩm có id = " + id);
             }
@@ -124,21 +120,74 @@ public class ItemDaoImpl implements ItemDao {
         }
     }
 
+    // -----------------------------------------------------------------------
+    // Helpers: serialize / deserialize extra_info as simple key=value pairs
+    // -----------------------------------------------------------------------
+
+    /** Chuyển các field riêng của từng loại item thành chuỗi lưu vào DB. */
+    private String toExtraInfo(Item item) {
+        return switch (item) {
+            case Electronics e -> "brand=" + e.getBrand() + ";model=" + e.getModel()
+                    + ";warranty=" + e.getWarrantyMonths();
+            case Art a        -> "artist=" + a.getArtist() + ";year=" + a.getYearCreated()
+                    + ";medium=" + a.getMedium();
+            case Vehicle v    -> "make=" + v.getMake() + ";modelName=" + v.getModelName()
+                    + ";year=" + v.getManufacturingYear() + ";mileage=" + v.getMileage();
+            default           -> "";
+        };
+    }
+
+    /** Map một hàng ResultSet thành đúng subclass Item. */
     private Item mapRow(ResultSet rs) throws SQLException {
-        int id = rs.getInt("id");
-        int sellerId = rs.getInt("seller_id");
-        String type = rs.getString("type");
-        String name = rs.getString("name");
+        String id          = String.valueOf(rs.getLong("id"));
+        String sellerId    = String.valueOf(rs.getLong("seller_id"));
+        String type        = rs.getString("type");
+        String title       = rs.getString("title");
         String description = rs.getString("description");
-        double startingPrice = rs.getDouble("starting_price");
-        String extraInfo = rs.getString("extra_info");
+        double startPrice  = rs.getDouble("starting_price");
+        String extra       = rs.getString("extra_info");
 
         return switch (type) {
-            case "ELECTRONICS" ->
-                    new Electronics(id, sellerId, name, description, startingPrice, extraInfo);
-            case "ART" -> new Art(id, sellerId, name, description, startingPrice, extraInfo);
-            case "VEHICLE" -> new Vehicle(id, sellerId, name, description, startingPrice, extraInfo);
-            default -> throw new SQLException("Loại sản phẩm không hợp lệ trong database: " + type);
+            case "ELECTRONICS" -> {
+                String brand    = parseExtra(extra, "brand");
+                String model    = parseExtra(extra, "model");
+                int warranty    = parseInt(parseExtra(extra, "warranty"));
+                yield new Electronics(id, title, description, startPrice, sellerId,
+                        brand, model, warranty);
+            }
+            case "ART" -> {
+                String artist = parseExtra(extra, "artist");
+                int year      = parseInt(parseExtra(extra, "year"));
+                String medium = parseExtra(extra, "medium");
+                yield new Art(id, title, description, startPrice, sellerId,
+                        artist, year, medium);
+            }
+            case "VEHICLE" -> {
+                String make   = parseExtra(extra, "make");
+                String mName  = parseExtra(extra, "modelName");
+                int year      = parseInt(parseExtra(extra, "year"));
+                double mile   = parseDouble(parseExtra(extra, "mileage"));
+                yield new Vehicle(id, title, description, startPrice, sellerId,
+                        make, mName, year, mile);
+            }
+            default -> throw new SQLException("Loại sản phẩm không hợp lệ: " + type);
         };
+    }
+
+    private String parseExtra(String extra, String key) {
+        if (extra == null) return "";
+        for (String pair : extra.split(";")) {
+            String[] kv = pair.split("=", 2);
+            if (kv.length == 2 && kv[0].equals(key)) return kv[1];
+        }
+        return "";
+    }
+
+    private int parseInt(String s) {
+        try { return Integer.parseInt(s); } catch (NumberFormatException e) { return 0; }
+    }
+
+    private double parseDouble(String s) {
+        try { return Double.parseDouble(s); } catch (NumberFormatException e) { return 0.0; }
     }
 }
