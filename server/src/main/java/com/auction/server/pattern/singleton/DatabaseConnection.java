@@ -10,10 +10,6 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 
-/**
- * Singleton quản lý kết nối SQLite cho toàn bộ server.
- * Sử dụng SQLiteDataSource để tương thích try-with-resources.
- */
 public class DatabaseConnection {
 
     private static final String DB_URL = "jdbc:sqlite:auction.db";
