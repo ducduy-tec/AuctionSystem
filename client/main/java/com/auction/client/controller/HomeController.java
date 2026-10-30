@@ -221,11 +221,11 @@ public class HomeController {
     private void seedDemoItems() {
         items.add(new AuctionItem(
                 "demo-5d",
-                "Phiên thử nghiệm 5 ngày",
+                "Demo",
                 "Điện tử",
-                1_000_000,
                 0,
-                5 * 24 * 3600L,
+                0,
+                5*60,
                 AuctionStatus.RUNNING,
                 Color.web("#245c78")));
     }

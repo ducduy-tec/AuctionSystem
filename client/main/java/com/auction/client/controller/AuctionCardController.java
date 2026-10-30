@@ -2,6 +2,7 @@ package com.auction.client.controller;
 
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
+import com.auction.client.util.SceneNavigator;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
@@ -10,6 +11,8 @@ import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
+
+import java.io.IOException;
 
 public class AuctionCardController {
     private static final PseudoClass URGENT = PseudoClass.getPseudoClass("urgent");
@@ -47,7 +50,8 @@ public class AuctionCardController {
     }
 
     @FXML
-    private void handleEnterRoom() {
+    private void handleEnterRoom() throws IOException {
+        SceneNavigator.switchRoot(enterRoomButton, "/com/auction/client/fxml/AuctionRoom.fxml"," Auction Room");
         // Phòng đấu giá sẽ được nối sau
     }
 

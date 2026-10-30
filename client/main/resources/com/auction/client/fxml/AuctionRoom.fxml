@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.geometry.*?>
+<?import javafx.scene.chart.*?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<BorderPane maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="400.0" prefWidth="1000.0" xmlns="http://javafx.com/javafx/17.0.12" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.auction.client.controller.AuctionRoomController">
+   <top>
+      <HBox alignment="CENTER_LEFT" prefHeight="100.0" prefWidth="200.0" spacing="15.0" BorderPane.alignment="CENTER">
+         <padding>
+            <Insets bottom="10.0" left="15.0" right="15.0" top="10.0" />
+         </padding>
+         <children>
+            <Label fx:id="roomNameLabel" text="Tên phòng" />
+            <Region prefHeight="200.0" prefWidth="200.0" HBox.hgrow="ALWAYS" />
+            <Label fx:id="statusLabel" text="ĐANG DIỄN RA" />
+            <Label fx:id="clockLabel" text="00:00:00" />
+            <Region prefHeight="200.0" prefWidth="200.0" HBox.hgrow="ALWAYS" />
+            <Button fx:id="exitButton" mnemonicParsing="false" onAction="#onExit" text="Thoát phòng" />
+         </children>
+      </HBox>
+   </top>
+   <center>
+      <LineChart fx:id="priceChart" title="Biến động giá theo thời gian" BorderPane.alignment="CENTER">
+        <xAxis>
+          <CategoryAxis label="Thời gian" />
+        </xAxis>
+        <yAxis>
+          <NumberAxis forceZeroInRange="false" label="Giá(VNĐ)" side="LEFT" />
+        </yAxis>
+      </LineChart>
+   </center>
+   <right>
+      <VBox prefHeight="200.0" prefWidth="300.0" spacing="10.0" BorderPane.alignment="CENTER">
+         <padding>
+            <Insets top="10.0" />
+         </padding>
+         <children>
+            <VBox prefHeight="200.0" prefWidth="100.0" spacing="5.0">
+               <children>
+                  <Label text="NGƯỜI DẪN ĐẦU" />
+                  <Label fx:id="leaderNameLabel" text="Chưa có" />
+                  <Label fx:id="leaderPriceLabel" text="0Đ" />
+               </children>
+            </VBox>
+            <Label text="LỊCH SỬ ĐẶT GIÁ " textAlignment="CENTER" />
+            <ListView fx:id="historyListView" prefHeight="200.0" prefWidth="200.0" VBox.vgrow="ALWAYS" />
+         </children>
+      </VBox>
+   </right>
+   <bottom>
+      <VBox prefHeight="200.0" prefWidth="100.0" spacing="5.0" BorderPane.alignment="CENTER">
+         <padding>
+            <Insets top="10.0" />
+         </padding>
+         <children>
+            <HBox alignment="CENTER" prefHeight="100.0" prefWidth="200.0" spacing="10.0">
+               <children>
+                  <Button fx:id="plus10kButton" mnemonicParsing="false" onAction="#onAdd10k" text="+10.000" />
+                  <Button fx:id="plus50kButton" mnemonicParsing="false" onAction="#onAdd50k" text="+50.000" />
+                  <Button fx:id="plus100kButton" mnemonicParsing="false" onAction="#onAdd100k" text="+100.100" />
+                  <TextField fx:id="bidField" promptText="Nhập giá của bạn" />
+                  <Button fx:id="placeBidButton" mnemonicParsing="false" onAction="#onPlaceBid" text="Đặt giá" />
+               </children>
+            </HBox>
+         </children>
+      </VBox>
+   </bottom>
+</BorderPane>
