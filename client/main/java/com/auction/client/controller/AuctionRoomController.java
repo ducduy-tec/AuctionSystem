@@ -46,6 +46,7 @@ public class AuctionRoomController {
     private LocalDateTime endTime;
     private long currentPrice = 1_000;
     private Timeline clockTimeline;
+    private Timeline demoTimeline;
 
     @FXML
     private void initialize() {
@@ -55,12 +56,17 @@ public class AuctionRoomController {
         priceChart.setAnimated(false);
         priceChart.getData().add(priceSeries);
 
-        endTime = LocalDateTime.now().plusMinutes(5);
+        endTime = LocalDateTime.now().plusMinutes(2);
+        hideMessage();
+        bidField.textProperty().addListener((obs, oldVal, newVal) -> hideMessage());
         startClock();
         startDemoBids(); //Demo trước
     }
 
     public void onNewBid(String bidderName, long amount, LocalDateTime time) {
+        if (isEnded()) {
+            return;
+        }
         Platform.runLater(() -> {
             currentPrice = amount;
             leaderNameLabel.setText(bidderName);
@@ -80,10 +86,7 @@ public class AuctionRoomController {
         clockTimeline = new Timeline(new KeyFrame(Duration.seconds(1), e -> {
             java.time.Duration left = java.time.Duration.between(LocalDateTime.now(), endTime);
             if (left.isNegative() || left.isZero()) {
-                clockLabel.setText("00:00:00");
-                statusLabel.setText("ĐÃ KẾT THÚC");
-                setBidControlsDisabled(true);
-                clockTimeline.stop();
+                endAuction();
             } else {
                 clockLabel.setText(String.format("%02d:%02d:%02d",
                         left.toHours(), left.toMinutesPart(), left.toSecondsPart()));
@@ -108,43 +111,82 @@ public class AuctionRoomController {
 
     private void fillBid(long step) {
         bidField.setText(String.valueOf(currentPrice + step));
-        messageLabel.setText("");
+        hideMessage();
     }
 
     @FXML
     private void onPlaceBid() {
+        if (isEnded()) {
+            showMessage("Phiên đã kết thúc.");
+            return;
+        }
         String digits = bidField.getText().replaceAll("[^0-9]", "");
         if (digits.isEmpty()) {
-            messageLabel.setText("Vui lòng nhập giá hợp lệ.");
+            showMessage("Vui lòng nhập giá hợp lệ.");
             return;
         }
         long amount = Long.parseLong(digits);
         if (amount <= currentPrice) {
-            messageLabel.setText("Giá phải cao hơn giá hiện tại (" + MONEY.format(currentPrice) + " ₫).");
+            showMessage("Giá phải cao hơn giá hiện tại (" + MONEY.format(currentPrice) + " ₫).");
             return;
         }
-        messageLabel.setText("");
+        hideMessage();
         onNewBid("Tôi", amount, LocalDateTime.now());
         bidField.clear();
     }
 
 
+    private void showMessage(String text) {
+        messageLabel.setText(text);
+        messageLabel.setVisible(true);
+        messageLabel.setManaged(true);
+    }
+
+    private void hideMessage() {
+        messageLabel.setText("");
+        messageLabel.setVisible(false);
+        messageLabel.setManaged(false);
+    }
+
     @FXML
     private void onExit() throws IOException {
+        stopTimelines();
+        SceneNavigator.goHome(exitButton);
+    }
+
+    private boolean isEnded() {
+        return endTime != null && !LocalDateTime.now().isBefore(endTime);
+    }
+
+    private void endAuction() {
+        clockLabel.setText("00:00:00");
+        statusLabel.setText("ĐÃ KẾT THÚC");
+        setBidControlsDisabled(true);
+        stopTimelines();
+    }
+
+    private void stopTimelines() {
         if (clockTimeline != null) {
             clockTimeline.stop();
         }
-        SceneNavigator.goHome(exitButton);
+        if (demoTimeline != null) {
+            demoTimeline.stop();
+        }
     }
 
     //Demo
     private void startDemoBids() {
         Random random = new Random();
         String[] names = {"A", "B", "C", "D"};
-        Timeline demo = new Timeline(new KeyFrame(Duration.seconds(2), e ->
-                onNewBid(names[random.nextInt(names.length)],
-                        currentPrice + 10_000L * (1 + random.nextInt(5)), LocalDateTime.now())));
-        demo.setCycleCount(Timeline.INDEFINITE);
-        demo.play();
+        demoTimeline = new Timeline(new KeyFrame(Duration.seconds(5), e -> {
+            if (isEnded()) {
+                demoTimeline.stop();
+                return;
+            }
+            onNewBid(names[random.nextInt(names.length)],
+                    currentPrice + 10_000L * (1 + random.nextInt(5)), LocalDateTime.now());
+        }));
+        demoTimeline.setCycleCount(Timeline.INDEFINITE);
+        demoTimeline.play();
     }
 }
