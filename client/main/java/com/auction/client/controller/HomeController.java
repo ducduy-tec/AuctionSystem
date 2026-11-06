@@ -82,8 +82,9 @@ public class HomeController {
     }
 
     @FXML
-    private void handleMyProducts() {
-        showPlaceholder(myProductsNav, "Sản phẩm của tôi", "Quản lý sản phẩm bạn đang đưa ra đấu giá.");
+    private void handleMyProducts() throws IOException {
+        stopCountdown();
+        SceneNavigator.goMyProducts(myProductsNav);
     }
 
     @FXML
@@ -217,7 +218,6 @@ public class HomeController {
         }
     }
 
-
     private void seedDemoItems() {
         items.add(new AuctionItem(
                 "demo-5d",
@@ -225,7 +225,7 @@ public class HomeController {
                 "Điện tử",
                 0,
                 0,
-                5*60,
+                5 * 60,
                 AuctionStatus.RUNNING,
                 Color.web("#245c78")));
     }
@@ -255,6 +255,7 @@ public class HomeController {
         pulse.setCycleCount(ScaleTransition.INDEFINITE);
         pulse.play();
     }
+
     private static String formatVnd(double amount) {
         return NumberFormat.getInstance(Locale.of("vi", "VN")).format(amount) + " ₫";
     }
