@@ -14,8 +14,8 @@ import java.util.List;
 
 public class AuctionManager {
 
-    *private stat*c
-    volatile AuctionManager instance;
+    *
+    private static volatile AuctionManager instance;
 
     private final AuctionDao auctionDao;
     private final BidDao bidDao;

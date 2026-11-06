@@ -1,0 +1,114 @@
+
+.root-pane {
+    -fx-background-color: linear-gradient(to bottom, #121418, #0b0d10);
+    -fx-font-family: "Segoe UI", "SF Pro Display", system-ui, sans-serif;
+}
+
+.brand-header {
+    -fx-alignment: top-center;
+}
+
+.brand-title {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-letter-spacing: 0.35em;
+    -fx-text-fill: #3d9a5f;
+}
+
+.brand-tagline {
+    -fx-font-size: 12px;
+    -fx-text-fill: #8b919a;
+}
+
+.login-card {
+    -fx-background-color: #1a1d22;
+    -fx-background-radius: 18;
+    -fx-border-color: #2a2e36;
+    -fx-border-width: 1;
+    -fx-border-radius: 18;
+    -fx-padding: 36 40 40 40;
+    -fx-effect: dropshadow(gaussian, #00000055, 24, 0.18, 0, 10);
+}
+
+.panel-title {
+    -fx-font-size: 26px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #f2f4f7;
+}
+
+.panel-subtitle {
+    -fx-font-size: 14px;
+    -fx-text-fill: #8b919a;
+}
+
+.field-label {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #c5cad3;
+}
+
+.dark-field {
+    -fx-background-color: #121418;
+    -fx-background-radius: 10;
+    -fx-border-color: #343a44;
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-text-fill: #f2f4f7;
+    -fx-prompt-text-fill: #6d7480;
+    -fx-padding: 12 14;
+    -fx-font-size: 14px;
+}
+
+.dark-field:focused {
+    -fx-border-color: #3d9a5f;
+    -fx-background-color: #14181c;
+}
+
+.dark-field:hover {
+    -fx-border-color: #4a5160;
+}
+
+.login-button {
+    -fx-background-color: #2f7d4e;
+    -fx-background-radius: 10;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-letter-spacing: 0.08em;
+    -fx-padding: 14 20;
+    -fx-cursor: hand;
+}
+
+.login-button:hover {
+    -fx-background-color: #36915b;
+}
+
+.login-button:pressed {
+    -fx-background-color: #256340;
+}
+
+.link-accent {
+    -fx-text-fill: #3d9a5f;
+    -fx-border-color: transparent;
+    -fx-underline: true;
+    -fx-font-size: 13px;
+}
+
+.link-accent:hover {
+    -fx-text-fill: #4fb572;
+}
+
+.link-accent:visited {
+    -fx-text-fill: #3d9a5f;
+}
+
+.muted-text {
+    -fx-text-fill: #8b919a;
+    -fx-font-size: 13px;
+}
+
+.error-label {
+    -fx-text-fill: #e08a8a;
+    -fx-font-size: 12px;
+    -fx-padding: 4 0 0 0;
+}

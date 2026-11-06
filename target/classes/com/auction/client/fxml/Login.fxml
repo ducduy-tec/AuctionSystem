@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.Button?>
+<?import javafx.scene.control.Hyperlink?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.control.PasswordField?>
+<?import javafx.scene.control.TextField?>
+<?import javafx.scene.layout.HBox?>
+<?import javafx.scene.layout.StackPane?>
+<?import javafx.scene.layout.VBox?>
+
+<StackPane xmlns="http://javafx.com/javafx/21"
+           xmlns:fx="http://javafx.com/fxml/1"
+           fx:controller="com.auction.client.controller.LoginController"
+           styleClass="root-pane"
+           stylesheets="@../css/login.css">
+
+    <VBox alignment="CENTER" spacing="28" styleClass="login-card" maxWidth="420">
+        <VBox alignment="CENTER" spacing="6">
+            <Label text="Đăng nhập" styleClass="panel-title"/>
+            <Label text="Chào mừng trở lại" styleClass="panel-subtitle"/>
+        </VBox>
+
+        <VBox spacing="18" styleClass="form">
+            <VBox spacing="8">
+                <Label text="Tên đăng nhập" styleClass="field-label"/>
+                <TextField fx:id="usernameField"
+                           promptText="Nhập tên đăng nhập"
+                           styleClass="dark-field"/>
+            </VBox>
+
+            <VBox spacing="8">
+                <Label text="Mật khẩu" styleClass="field-label"/>
+                <PasswordField fx:id="passwordField"
+                               promptText="Nhập mật khẩu"
+                               styleClass="dark-field"/>
+            </VBox>
+
+            <HBox alignment="CENTER_RIGHT">
+                <Hyperlink text="Quên mật khẩu?" onAction="#handleForgotPassword" styleClass="link-accent"/>
+            </HBox>
+
+            <Label fx:id="errorLabel" styleClass="error-label" wrapText="true" visible="false" managed="false"/>
+
+            <Button fx:id="loginButton"
+                    text="ĐĂNG NHẬP"
+                    onAction="#handleLogin"
+                    styleClass="login-button"
+                    maxWidth="Infinity"/>
+        </VBox>
+
+        <HBox alignment="CENTER" spacing="4">
+            <Label text="Chưa có tài khoản?" styleClass="muted-text"/>
+            <Hyperlink text="Đăng ký ngay" onAction="#handleRegister" styleClass="link-accent"/>
+        </HBox>
+    </VBox>
+</StackPane>
