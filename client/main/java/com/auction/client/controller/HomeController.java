@@ -32,7 +32,6 @@ public class HomeController {
     @FXML private TextField searchField;
     @FXML private ComboBox<String> categoryCombo;
     @FXML private Label balanceLabel;
-    @FXML private Circle liveDot;
     @FXML private ToggleGroup statusFilterGroup;
     @FXML private ToggleButton filterAll;
     @FXML private ToggleButton filterOpen;
@@ -47,7 +46,8 @@ public class HomeController {
     @FXML private Button joiningNav;
     @FXML private Button historyNav;
     @FXML private Button myProductsNav;
-    @FXML private Button walletNav;
+    @FXML private Label  userNameLabel;
+    @FXML private Label  userRoleLabel;
 
     private final List<AuctionItem> items = new ArrayList<>();
     private final List<AuctionCardController> cards = new ArrayList<>();
@@ -60,10 +60,26 @@ public class HomeController {
         categoryCombo.getItems().addAll("Tất cả danh mục", "Điện tử", "Nghệ thuật", "Xe cộ");
         categoryCombo.getSelectionModel().selectFirst();
         seedDemoItems();
-        pulseLiveDot();
         bindFilters();
         startCountdown();
         showHome();
+        setUserBlock("Demo User", "BIDDER");
+    }
+    public void setUserBlock(String fullName, String role) {
+        String initial = (fullName != null && !fullName.isBlank())
+                ? String.valueOf(fullName.trim().charAt(0)).toUpperCase()
+                : "?";
+        userNameLabel.setText(fullName != null ? fullName.trim() : "");
+        userRoleLabel.setText(role != null ? role : "");
+
+        String badgeStyle = switch (role) {
+            case "SELLER" -> "-fx-background-color:#1a2a3a; -fx-text-fill:#5ab4f5;";
+            case "ADMIN"  -> "-fx-background-color:#2a1a1a; -fx-text-fill:#f56b5a;";
+            default       -> "-fx-background-color:#1a3324; -fx-text-fill:#4fb572;"; // BIDDER
+        };
+        userRoleLabel.setStyle(badgeStyle +
+                "-fx-background-radius:999; -fx-font-size:10px;" +
+                "-fx-font-weight:bold; -fx-padding:2 8;");
     }
 
     @FXML
@@ -85,16 +101,6 @@ public class HomeController {
     private void handleMyProducts() throws IOException {
         stopCountdown();
         SceneNavigator.goMyProducts(myProductsNav);
-    }
-
-    @FXML
-    private void handleWallet() {
-        showPlaceholder(walletNav, "Quản lý ví", "Nạp, rút và xem lịch sử giao dịch ví của bạn.");
-    }
-
-    @FXML
-    private void handleProfile() {
-        showPlaceholder(homeNav, "Hồ sơ cá nhân", "Thông tin tài khoản sẽ được bổ sung ở bước tiếp theo.");
     }
 
     @FXML
@@ -122,7 +128,7 @@ public class HomeController {
     }
 
     private void setActiveNav(Button selected) {
-        List.of(homeNav, joiningNav, historyNav, myProductsNav, walletNav).forEach(button ->
+        List.of(homeNav, joiningNav, historyNav, myProductsNav).forEach(button ->
                 button.getStyleClass().remove("nav-item-active"));
         if (!selected.getStyleClass().contains("nav-item-active")) {
             selected.getStyleClass().add("nav-item-active");
@@ -243,17 +249,6 @@ public class HomeController {
         if (countdown != null) {
             countdown.stop();
         }
-    }
-
-    private void pulseLiveDot() {
-        ScaleTransition pulse = new ScaleTransition(Duration.millis(900), liveDot);
-        pulse.setFromX(1);
-        pulse.setFromY(1);
-        pulse.setToX(1.35);
-        pulse.setToY(1.35);
-        pulse.setAutoReverse(true);
-        pulse.setCycleCount(ScaleTransition.INDEFINITE);
-        pulse.play();
     }
 
     private static String formatVnd(double amount) {

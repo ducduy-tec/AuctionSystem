@@ -44,7 +44,6 @@ public class MyProductsController {
     @FXML private Label createItemMessage;
     @FXML private VBox myProductsList;
     @FXML private Button homeNav;
-    @FXML private Button myProductsNav;
 
     @FXML
     private void initialize() {
@@ -74,10 +73,6 @@ public class MyProductsController {
         SceneNavigator.goHome(homeNav);
     }
 
-    @FXML
-    private void handleWallet() throws IOException {
-        SceneNavigator.goHome(homeNav);
-    }
 
     @FXML
     private void handleProfile() throws IOException {
