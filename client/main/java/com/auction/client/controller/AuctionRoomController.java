@@ -7,6 +7,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.Random;
 
+import com.auction.client.model.AuctionItem;
+import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.SceneNavigator;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -56,11 +58,42 @@ public class AuctionRoomController {
         priceChart.setAnimated(false);
         priceChart.getData().add(priceSeries);
 
-        endTime = LocalDateTime.now().plusMinutes(2);
         hideMessage();
         bidField.textProperty().addListener((obs, oldVal, newVal) -> hideMessage());
-        startClock();
-        startDemoBids(); //Demo trước
+    }
+
+    public void open(AuctionItem item) {
+        stopTimelines();
+        roomNameLabel.setText(item.getName());
+        statusLabel.setText(item.getStatus().getLabel());
+        currentPrice = Math.max(1_000L, (long) item.getCurrentHighestBid());
+
+        // Hiển thị người dẫn đầu từ item nếu có
+        String leader = item.getLeaderName();
+        leaderNameLabel.setText(leader != null && !leader.isBlank() ? leader : "Chưa có");
+        leaderPriceLabel.setText(MONEY.format(currentPrice) + " ₫");
+
+        historyListView.getItems().clear();
+        priceSeries.getData().clear();
+
+        long seconds = Math.max(item.getRemainingSeconds(), 0);
+        endTime = LocalDateTime.now().plusSeconds(Math.max(seconds, 1));
+
+        if (item.getStatus() == AuctionStatus.RUNNING) {
+            setBidControlsDisabled(false);
+            startClock();
+            startDemoBids();
+            return;
+        }
+        if (item.getStatus() == AuctionStatus.OPEN) {
+            setBidControlsDisabled(true);
+            startClock();
+            showMessage("Phiên chưa mở. Chưa thể đặt giá.");
+            return;
+        }
+        clockLabel.setText("00:00:00");
+        setBidControlsDisabled(true);
+        showMessage("Phiên không còn nhận giá.");
     }
 
     public void onNewBid(String bidderName, long amount, LocalDateTime time) {
@@ -162,6 +195,10 @@ public class AuctionRoomController {
         clockLabel.setText("00:00:00");
         statusLabel.setText("ĐÃ KẾT THÚC");
         setBidControlsDisabled(true);
+        stopTimelines();
+    }
+
+    public void close() {
         stopTimelines();
     }
 

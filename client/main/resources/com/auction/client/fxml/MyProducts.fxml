@@ -9,7 +9,6 @@
         <HBox alignment="CENTER_LEFT" spacing="14" styleClass="top-navbar">
             <Label styleClass="brand-title" text="AUCTION" />
             <Region HBox.hgrow="ALWAYS" />
-            <Button onAction="#handleProfile" styleClass="profile-button" text="Hồ sơ cá nhân" />
         </HBox>
     </top>
 

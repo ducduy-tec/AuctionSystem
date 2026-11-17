@@ -50,9 +50,15 @@ public class AuctionCardController {
     }
 
     @FXML
-    private void handleEnterRoom() throws IOException {
-        SceneNavigator.switchRoot(enterRoomButton, "/com/auction/client/fxml/AuctionRoom.fxml"," Auction Room");
-        // Phòng đấu giá sẽ được nối sau
+    private void handleOpenDetail() throws IOException {
+        if (item == null || enterRoomButton.getScene() == null) {
+            return;
+        }
+        AuctionDetailController detail = SceneNavigator.open(
+                enterRoomButton,
+                "/com/auction/client/fxml/AuctionDetail.fxml",
+                "Auction System — " + item.getName());
+        detail.show(item);
     }
 
 }

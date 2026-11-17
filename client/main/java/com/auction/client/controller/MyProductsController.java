@@ -75,11 +75,6 @@ public class MyProductsController {
 
 
     @FXML
-    private void handleProfile() throws IOException {
-        SceneNavigator.goHome(homeNav);
-    }
-
-    @FXML
     private void handleLogout() throws IOException {
         SceneNavigator.switchRoot(homeNav, "/com/auction/client/fxml/Login.fxml", "Auction System — Đăng nhập");
     }

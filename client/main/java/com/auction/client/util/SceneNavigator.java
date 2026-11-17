@@ -13,10 +13,16 @@ public final class SceneNavigator {
     }
 
     public static void switchRoot(Node any, String fxmlPath, String title) throws IOException {
+        open(any, fxmlPath, title);
+    }
+
+    public static <T> T open(Node any, String fxmlPath, String title) throws IOException {
         Stage stage = (Stage) any.getScene().getWindow();
-        Parent root = FXMLLoader.load(Objects.requireNonNull(SceneNavigator.class.getResource(fxmlPath)));
+        FXMLLoader loader = new FXMLLoader(Objects.requireNonNull(SceneNavigator.class.getResource(fxmlPath)));
+        Parent root = loader.load();
         stage.getScene().setRoot(root);
         stage.setTitle(title);
+        return loader.getController();
     }
 
     public static void goMyProducts(Node any) throws IOException {

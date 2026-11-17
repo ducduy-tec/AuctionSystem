@@ -5,7 +5,7 @@
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
 
-<BorderPane maxHeight="-Infinity" maxWidth="-Infinity" minHeight="-Infinity" minWidth="-Infinity" prefHeight="640.0" prefWidth="1100.0" styleClass="room-root" stylesheets="@../css/auction-room.css" xmlns="http://javafx.com/javafx/17.0.12" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.auction.client.controller.AuctionRoomController">
+<BorderPane maxHeight="Infinity" maxWidth="Infinity" prefHeight="640.0" prefWidth="1100.0" styleClass="room-root" stylesheets="@../css/auction-room.css" xmlns="http://javafx.com/javafx/17.0.12" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.auction.client.controller.AuctionRoomController">
    <top>
       <HBox alignment="CENTER_LEFT" spacing="15.0" styleClass="room-topbar" BorderPane.alignment="CENTER">
          <padding>

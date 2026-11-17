@@ -11,6 +11,7 @@
 <VBox xmlns="http://javafx.com/javafx/21"
       xmlns:fx="http://javafx.com/fxml/1"
       fx:controller="com.auction.client.controller.AuctionCardController"
+      onMouseClicked="#handleOpenDetail"
       prefWidth="260"
       maxWidth="260"
       styleClass="auction-card">
@@ -29,7 +30,7 @@
             <Region HBox.hgrow="ALWAYS"/>
             <Label fx:id="countdownLabel" styleClass="card-countdown"/>
         </HBox>
-        <Button fx:id="enterRoomButton" text="Vào phòng đấu giá" maxWidth="Infinity"
-                onAction="#handleEnterRoom" styleClass="room-button"/>
+        <Button fx:id="enterRoomButton" text="Xem chi tiết" maxWidth="Infinity"
+                onAction="#handleOpenDetail" styleClass="room-button"/>
     </VBox>
 </VBox>
