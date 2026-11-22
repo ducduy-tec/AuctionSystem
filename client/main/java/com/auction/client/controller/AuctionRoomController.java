@@ -10,6 +10,7 @@ import java.util.Random;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.SceneNavigator;
+import com.auction.client.util.UserSession;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -67,8 +68,7 @@ public class AuctionRoomController {
         roomNameLabel.setText(item.getName());
         statusLabel.setText(item.getStatus().getLabel());
         currentPrice = Math.max(1_000L, (long) item.getCurrentHighestBid());
-
-        // Hiển thị người dẫn đầu từ item nếu có
+        
         String leader = item.getLeaderName();
         leaderNameLabel.setText(leader != null && !leader.isBlank() ? leader : "Chưa có");
         leaderPriceLabel.setText(MONEY.format(currentPrice) + " ₫");
@@ -78,6 +78,18 @@ public class AuctionRoomController {
 
         long seconds = Math.max(item.getRemainingSeconds(), 0);
         endTime = LocalDateTime.now().plusSeconds(Math.max(seconds, 1));
+
+        if (UserSession.getInstance().isSeller()) {
+            setBidControlsDisabled(true);
+            showMessage("Người bán (Seller) không thể đặt giá.");
+            if (item.getStatus() == AuctionStatus.RUNNING || item.getStatus() == AuctionStatus.OPEN) {
+                startClock();
+                if (item.getStatus() == AuctionStatus.RUNNING) startDemoBids();
+            } else {
+                clockLabel.setText("00:00:00");
+            }
+            return;
+        }
 
         if (item.getStatus() == AuctionStatus.RUNNING) {
             setBidControlsDisabled(false);

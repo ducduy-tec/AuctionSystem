@@ -1,6 +1,7 @@
 package com.auction.client.controller;
 
 import com.auction.client.util.SceneNavigator;
+import com.auction.client.util.UserSession;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -23,6 +24,7 @@ public class SignupController {
 
     @FXML private void initialize() {
         hideError();
+
         bidderToggle.setSelected(true);
         applyToggleStyles();
         usernameField.textProperty().addListener((obs, o, n) -> hideError());
@@ -30,6 +32,7 @@ public class SignupController {
         passwordField.textProperty().addListener((obs, o, n) -> hideError());
         confirmPasswordField.textProperty().addListener((obs, o, n) -> hideError());
     }
+
     @FXML private void handleBidderToggle() {
         bidderToggle.setSelected(true);
         sellerToggle.setSelected(false);
@@ -75,6 +78,8 @@ public class SignupController {
             showError("Mật khẩu xác nhận không khớp."); return;
         }
         hideError();
+        // TODO: gọi UserDaoImpl.insert(new Bidder/Seller(...))
+        UserSession.login(username, username, role);
         SceneNavigator.goHome(signupButton);
     }
 

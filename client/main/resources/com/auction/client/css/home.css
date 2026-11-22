@@ -240,36 +240,6 @@
     -fx-border-radius: 16;
     -fx-border-width: 1;
     -fx-effect: dropshadow(gaussian, #00000040, 16, 0.12, 0, 6);
-    -fx-cursor: hand;
-}
-
-.detail-panel {
-    -fx-background-color: #12151a;
-    -fx-padding: 22 20;
-    -fx-pref-width: 320;
-    -fx-border-color: transparent #2a2e36 transparent transparent;
-    -fx-border-width: 0 1 0 0;
-}
-
-.detail-swatch {
-    -fx-background-radius: 12;
-    -fx-min-height: 140;
-    -fx-pref-height: 140;
-}
-
-.detail-back {
-    -fx-background-color: transparent;
-    -fx-text-fill: #c5cad3;
-    -fx-border-color: #343a44;
-    -fx-border-radius: 10;
-    -fx-background-radius: 10;
-    -fx-padding: 8 12;
-    -fx-cursor: hand;
-}
-
-.detail-back:hover {
-    -fx-border-color: #3d9a5f;
-    -fx-text-fill: #f2f4f7;
 }
 
 .card-image-wrap {

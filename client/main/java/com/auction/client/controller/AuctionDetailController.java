@@ -5,6 +5,8 @@ import com.auction.client.util.SceneNavigator;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 
 import java.io.IOException;
@@ -24,6 +26,7 @@ public class AuctionDetailController {
     @FXML private Label     remainingLabel;
     @FXML private Label   itemNameLabel;
     @FXML private Label   currentPriceLabel;
+    @FXML private Circle  leaderAvatar;
     @FXML private Label   leaderInitial;
     @FXML private Label   leaderNameLabel;
     @FXML private Label   leaderPriceLabel;
@@ -33,7 +36,6 @@ public class AuctionDetailController {
     @FXML private Label   statTime;
 
     private AuctionItem item;
-
     public void show(AuctionItem item) {
         this.item = item;
         itemNameTopLabel.setText(item.getName());
@@ -45,11 +47,12 @@ public class AuctionDetailController {
                 : "?";
         placeholderInitial.setText(initial);
         categoryLabel.setText(item.getCategory());
-        startingPriceLabel.setText(item.formattedPrice());   // dùng currentHighestBid làm giá hiển thị
+        startingPriceLabel.setText(item.formattedPrice());
         bidCountLabel.setText(item.getBidCount() + " lượt");
         remainingLabel.setText(item.formattedRemaining());
         itemNameLabel.setText(item.getName());
         currentPriceLabel.setText(item.formattedPrice());
+
         String leader = item.getLeaderName();
         boolean hasLeader = leader != null && !leader.isBlank();
         String leaderDisplay = hasLeader ? leader : "Chưa có người trả giá";
@@ -59,9 +62,11 @@ public class AuctionDetailController {
                 ? String.valueOf(leader.trim().charAt(0)).toUpperCase()
                 : "—";
         leaderInitial.setText(leaderInitialText);
+
         statBidCount.setText(String.valueOf(item.getBidCount()));
         statStatus.setText(item.getStatus().getLabel());
         statTime.setText(item.formattedRemaining());
+
         enterRoomButton.setDisable(false);
     }
 

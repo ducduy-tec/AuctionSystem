@@ -46,6 +46,7 @@ public class HomeController {
     @FXML private Button joiningNav;
     @FXML private Button historyNav;
     @FXML private Button myProductsNav;
+
     @FXML private Label  userNameLabel;
     @FXML private Label  userRoleLabel;
 
@@ -65,13 +66,14 @@ public class HomeController {
         showHome();
         setUserBlock("Demo User", "BIDDER");
     }
+
+    
     public void setUserBlock(String fullName, String role) {
         String initial = (fullName != null && !fullName.isBlank())
                 ? String.valueOf(fullName.trim().charAt(0)).toUpperCase()
                 : "?";
         userNameLabel.setText(fullName != null ? fullName.trim() : "");
         userRoleLabel.setText(role != null ? role : "");
-
         String badgeStyle = switch (role) {
             case "SELLER" -> "-fx-background-color:#1a2a3a; -fx-text-fill:#5ab4f5;";
             case "ADMIN"  -> "-fx-background-color:#2a1a1a; -fx-text-fill:#f56b5a;";

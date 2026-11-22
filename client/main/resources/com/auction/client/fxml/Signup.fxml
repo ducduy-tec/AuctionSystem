@@ -31,7 +31,6 @@
                 <Label styleClass="field-label" text="Xác nhận mật khẩu" />
                 <PasswordField fx:id="confirmPasswordField" promptText="Nhập lại mật khẩu" styleClass="dark-field" />
             </VBox>
-
             <VBox spacing="8">
                 <Label styleClass="field-label" text="Vai trò" />
                 <HBox spacing="10">

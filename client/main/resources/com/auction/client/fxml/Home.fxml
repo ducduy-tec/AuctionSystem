@@ -10,6 +10,7 @@
     </fx:define>
     <top>
         <HBox alignment="CENTER_LEFT" spacing="14" styleClass="top-navbar">
+
             <Label styleClass="brand-title" text="AUCTION" />
             <TextField fx:id="searchField" promptText="Tìm kiếm sản phẩm..." styleClass="search-field" HBox.hgrow="ALWAYS" />
             <ComboBox fx:id="categoryCombo" prefWidth="180" promptText="Danh mục" styleClass="dark-combo" />
@@ -29,7 +30,6 @@
 
         </HBox>
     </top>
-
     <left>
         <VBox spacing="8" styleClass="sidebar">
             <Label styleClass="sidebar-caption" text="Điều hướng" />
@@ -41,7 +41,6 @@
             <Button onAction="#handleLogout" styleClass="nav-item, logout-button" text="Đăng xuất" />
         </VBox>
     </left>
-
     <center>
         <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="main-scroll">
             <VBox spacing="18" styleClass="main-content">

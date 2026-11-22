@@ -1,6 +1,7 @@
 package com.auction.client.controller;
 
 import com.auction.client.util.SceneNavigator;
+import com.auction.client.util.UserSession;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -29,6 +30,7 @@ public class LoginController {
             return;
         }
         hideError();
+        UserSession.login(username, username, "BIDDER");
         SceneNavigator.goHome(loginButton);
     }
     @FXML

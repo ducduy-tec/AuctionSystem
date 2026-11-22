@@ -133,7 +133,6 @@ public class ItemDaoImpl implements ItemDao {
         };
     }
 
-    /** Map một hàng ResultSet thành đúng subclass Item. */
     private Item mapRow(ResultSet rs) throws SQLException {
         String id          = String.valueOf(rs.getLong("id"));
         String sellerId    = String.valueOf(rs.getLong("seller_id"));
