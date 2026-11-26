@@ -29,6 +29,10 @@ public final class SceneNavigator {
         switchRoot(any, "/com/auction/client/fxml/MyProducts.fxml", "Auction System — Sản phẩm của tôi");
     }
 
+    public static void goAdmin(Node any) throws IOException {
+        switchRoot(any, "/com/auction/client/fxml/AdminView.fxml", "Auction System — Admin Panel");
+    }
+
     public static void goHome(Node any) throws IOException {
         Stage stage = (Stage) any.getScene().getWindow();
         Parent root = FXMLLoader.load(Objects.requireNonNull(

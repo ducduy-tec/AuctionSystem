@@ -63,6 +63,10 @@ public class AuctionItem {
         return status;
     }
 
+    public void setStatus(AuctionStatus status) {
+        this.status = status;
+    }
+
     public void tick() {
         if (status == AuctionStatus.OPEN) {
             if (remainingSeconds > 0) {

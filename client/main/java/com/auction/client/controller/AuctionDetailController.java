@@ -5,8 +5,6 @@ import com.auction.client.util.SceneNavigator;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.Circle;
 import javafx.scene.shape.Rectangle;
 
 import java.io.IOException;
@@ -26,7 +24,6 @@ public class AuctionDetailController {
     @FXML private Label     remainingLabel;
     @FXML private Label   itemNameLabel;
     @FXML private Label   currentPriceLabel;
-    @FXML private Circle  leaderAvatar;
     @FXML private Label   leaderInitial;
     @FXML private Label   leaderNameLabel;
     @FXML private Label   leaderPriceLabel;

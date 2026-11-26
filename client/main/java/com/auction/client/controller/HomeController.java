@@ -3,6 +3,7 @@ package com.auction.client.controller;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.SceneNavigator;
+import com.auction.client.util.UserSession;
 import javafx.animation.KeyFrame;
 import javafx.animation.ScaleTransition;
 import javafx.animation.Timeline;
@@ -64,7 +65,14 @@ public class HomeController {
         bindFilters();
         startCountdown();
         showHome();
-        setUserBlock("Demo User", "BIDDER");
+        String fullName = UserSession.getInstance().getFullName();
+        String role     = UserSession.getInstance().getRole();
+        setUserBlock(
+                (fullName != null && !fullName.isBlank()) ? fullName : "Demo User",
+                (role     != null && !role.isBlank())     ? role     : "BIDDER");
+        if (UserSession.getInstance().isAdmin()) {
+            try { SceneNavigator.goAdmin(balanceLabel); } catch (IOException ignored) {}
+        }
     }
 
     
