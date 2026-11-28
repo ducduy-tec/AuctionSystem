@@ -2,14 +2,19 @@ package com.auction.client.controller;
 
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
+import com.auction.client.util.AuctionMapper;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
+import com.auction.common.exception.DataAccessException;
+import com.auction.common.model.Auction;
+import com.auction.common.model.item.Item;
+import com.auction.server.dao.impl.AuctionDaoImpl;
+import com.auction.server.dao.impl.BidDaoImpl;
+import com.auction.server.dao.impl.ItemDaoImpl;
 import javafx.fxml.FXML;
-import javafx.fxml.FXMLLoader;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
-import javafx.scene.paint.Color;
 
 import java.io.IOException;
 import java.text.NumberFormat;
@@ -22,6 +27,7 @@ import java.util.Optional;
 public class AdminController {
 
     private static final NumberFormat VND = NumberFormat.getInstance(Locale.of("vi", "VN"));
+
     @FXML private Label         adminNameLabel;
     @FXML private Label         totalLabel;
     @FXML private VBox          auctionRows;
@@ -31,19 +37,40 @@ public class AdminController {
     @FXML private ToggleButton  chipRunning;
     @FXML private ToggleButton  chipFinished;
     @FXML private ToggleButton  chipCancelled;
+
     private final List<AuctionItem> allItems = new ArrayList<>();
     private String activeFilter = "ALL";
+    private final List<Auction> allAuctions = new ArrayList<>();
 
     @FXML
     private void initialize() {
         String name = UserSession.getInstance().getUsername();
         adminNameLabel.setText(name != null && !name.isBlank() ? name : "Admin");
-        seedDemo();
+        loadFromDb();
         renderRows();
     }
 
-    @FXML private void handleNavAuctions() {
+    private void loadFromDb() {
+        try {
+            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
+            ItemDaoImpl    itemDao    = new ItemDaoImpl();
+            BidDaoImpl     bidDao     = new BidDaoImpl();
+
+            List<Auction> auctions = auctionDao.findAll();
+            for (Auction auction : auctions) {
+                Item item = itemDao.findById(auction.getItemId());
+                if (item == null) continue;
+                int bidCount = bidDao.findByAuctionId(auction.getId()).size();
+                AuctionItem ai = AuctionMapper.toAuctionItem(auction, item, bidCount, null);
+                allItems.add(ai);
+                allAuctions.add(auction);
+            }
+        } catch (DataAccessException e) {
+            System.err.println("[AdminController] Lỗi tải dữ liệu: " + e.getMessage());
+        }
     }
+
+    @FXML private void handleNavAuctions() {}
 
     @FXML private void handleLogout() throws IOException {
         UserSession.logout();
@@ -64,6 +91,7 @@ public class AdminController {
         activeFilter = "ALL";
         renderRows();
     }
+
     private void renderRows() {
         auctionRows.getChildren().clear();
 
@@ -88,9 +116,10 @@ public class AdminController {
             case "RUNNING"   -> item.getStatus() == AuctionStatus.RUNNING;
             case "FINISHED"  -> item.getStatus() == AuctionStatus.FINISHED;
             case "CANCELLED" -> item.getStatus() == AuctionStatus.CANCELLED;
-            default          -> true; // TẤT CẢ / ALL
+            default          -> true;
         };
     }
+
     private HBox buildRow(AuctionItem item) {
         HBox row = new HBox(0);
         row.getStyleClass().add("admin-row");
@@ -140,7 +169,6 @@ public class AdminController {
         deleteBtn.setOnAction(e -> handleDelete(item));
 
         actions.getChildren().addAll(detailBtn, cancelBtn, deleteBtn);
-
         row.getChildren().addAll(nameCol, catLbl, priceLbl, bidsLbl, statusPill, actions);
         return row;
     }
@@ -157,6 +185,7 @@ public class AdminController {
         pill.getStyleClass().add(styleClass);
         return pill;
     }
+
     private void handleDetail(AuctionItem item) {
         try {
             AuctionDetailController detail = SceneNavigator.open(
@@ -176,7 +205,20 @@ public class AdminController {
                         + "Hành động này không thể hoàn tác.");
         if (!confirmed) return;
 
-        // TODO: gọi AuctionDaoImpl.update(auction với status = CANCELLED)
+        try {
+            AuctionDaoImpl dao = new AuctionDaoImpl();
+            Auction auction = allAuctions.stream()
+                    .filter(a -> a.getId().equals(item.getId()))
+                    .findFirst().orElse(null);
+            if (auction != null) {
+                auction.setStatus(com.auction.common.model.AuctionStatus.CANCELED);
+                dao.update(auction);
+            }
+        } catch (DataAccessException e) {
+            showError("Không thể hủy phiên trong DB: " + e.getMessage());
+            return;
+        }
+
         item.setStatus(AuctionStatus.CANCELLED);
         renderRows();
     }
@@ -188,7 +230,22 @@ public class AdminController {
                         + "Phiên đấu giá liên quan cũng sẽ bị xóa.");
         if (!confirmed) return;
 
-        // TODO: gọi ItemDaoImpl.delete(item.getId()) + AuctionDaoImpl.delete(auctionId)
+        try {
+            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
+            ItemDaoImpl    itemDao    = new ItemDaoImpl();
+            Auction auction = allAuctions.stream()
+                    .filter(a -> a.getId().equals(item.getId()))
+                    .findFirst().orElse(null);
+            if (auction != null) {
+                try { auctionDao.delete(auction.getId()); } catch (DataAccessException ignored) {}
+                try { itemDao.delete(auction.getItemId()); } catch (DataAccessException ignored) {}
+                allAuctions.remove(auction);
+            }
+        } catch (Exception e) {
+            showError("Lỗi khi xóa: " + e.getMessage());
+            return;
+        }
+
         allItems.remove(item);
         renderRows();
     }
@@ -210,18 +267,6 @@ public class AdminController {
         alert.showAndWait();
     }
 
-    private void seedDemo() {
-        allItems.add(make("1",  "MacBook Pro M3",    "Điện tử",  25_000_000, 12, 7200,  AuctionStatus.RUNNING,  Color.web("#245c78")));
-        allItems.add(make("2",  "Tranh sơn dầu cổ", "Nghệ thuật", 8_500_000, 5, 86400, AuctionStatus.OPEN,     Color.web("#5a3a6e")));
-        allItems.add(make("3",  "Honda CB500F",      "Xe cộ",    40_000_000, 20, 0,     AuctionStatus.FINISHED, Color.web("#4a3a1e")));
-        allItems.add(make("4",  "iPhone 16 Pro",     "Điện tử",  18_000_000, 7,  3600,  AuctionStatus.RUNNING,  Color.web("#1e3a5f")));
-        allItems.add(make("5",  "Đồng hồ Seiko",    "Nghệ thuật", 3_200_000, 3,  0,     AuctionStatus.CANCELLED,Color.web("#3a3a1e")));
-    }
-
-    private static AuctionItem make(String id, String name, String cat, double price,
-                                    int bids, long secs, AuctionStatus status, Color color) {
-        return new AuctionItem(id, name, cat, price, bids, secs, status, color);
-    }
     public void cancelItem(String id) {
         allItems.stream().filter(i -> i.getId().equals(id)).findFirst()
                 .ifPresent(i -> { i.setStatus(AuctionStatus.CANCELLED); renderRows(); });

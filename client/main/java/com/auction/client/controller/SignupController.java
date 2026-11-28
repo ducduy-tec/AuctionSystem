@@ -1,7 +1,13 @@
 package com.auction.client.controller;
 
+import com.auction.client.util.PasswordUtil;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
+import com.auction.common.exception.DataAccessException;
+import com.auction.common.model.user.Bidder;
+import com.auction.common.model.user.Seller;
+import com.auction.common.model.user.User;
+import com.auction.server.dao.impl.UserDaoImpl;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -24,7 +30,6 @@ public class SignupController {
 
     @FXML private void initialize() {
         hideError();
-
         bidderToggle.setSelected(true);
         applyToggleStyles();
         usernameField.textProperty().addListener((obs, o, n) -> hideError());
@@ -44,6 +49,7 @@ public class SignupController {
         bidderToggle.setSelected(false);
         applyToggleStyles();
     }
+
     private void applyToggleStyles() {
         setActive(bidderToggle, bidderToggle.isSelected());
         setActive(sellerToggle, sellerToggle.isSelected());
@@ -77,10 +83,23 @@ public class SignupController {
         if (!password.equals(confirm)) {
             showError("Mật khẩu xác nhận không khớp."); return;
         }
-        hideError();
-        // TODO: gọi UserDaoImpl.insert(new Bidder/Seller(...))
-        UserSession.login(username, username, role);
-        SceneNavigator.goHome(signupButton);
+
+        try {
+            UserDaoImpl dao = new UserDaoImpl();
+            if (dao.findByUsername(username) != null) {
+                showError("Tên đăng nhập đã tồn tại.");
+                return;
+            }
+            String hash = PasswordUtil.hash(password);
+            User newUser = role.equals("SELLER")
+                    ? new Seller(null, username, hash, username, email, "")
+                    : new Bidder(null, username, hash, username, email, 0.0, "");
+            dao.insert(newUser);
+            UserSession.login(username, username, role);
+            SceneNavigator.goHome(signupButton);
+        } catch (DataAccessException e) {
+            showError("Lỗi: " + e.getMessage());
+        }
     }
 
     @FXML private void handleLogin() throws IOException {
