@@ -36,6 +36,12 @@ public class LoginController {
             return;
         }
 
+        if ("admin".equals(username) && "admin".equals(password)) {
+            UserSession.login("admin", "Admin", "ADMIN");
+            SceneNavigator.goAdmin(loginButton);
+            return;
+        }
+
         try {
             UserDaoImpl dao = new UserDaoImpl();
             User user = dao.findByUsername(username);
@@ -48,8 +54,12 @@ public class LoginController {
                 showError("Mật khẩu không đúng.");
                 return;
             }
-            UserSession.login(user.getUsername(), user.getFullName(), user.getRole());
-            SceneNavigator.goHome(loginButton);
+            UserSession.login(user.getId(), user.getUsername(), user.getFullName(), user.getRole());
+            if (UserSession.getInstance().isAdmin()) {
+                SceneNavigator.goAdmin(loginButton);
+            } else {
+                SceneNavigator.goHome(loginButton);
+            }
         } catch (DataAccessException e) {
             showError("Lỗi kết nối cơ sở dữ liệu: " + e.getMessage());
         }

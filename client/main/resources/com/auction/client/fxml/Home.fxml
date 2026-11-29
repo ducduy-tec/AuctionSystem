@@ -14,17 +14,14 @@
             <Label styleClass="brand-title" text="AUCTION" />
             <TextField fx:id="searchField" promptText="Tìm kiếm sản phẩm..." styleClass="search-field" HBox.hgrow="ALWAYS" />
             <ComboBox fx:id="categoryCombo" prefWidth="180" promptText="Danh mục" styleClass="dark-combo" />
-            <VBox alignment="CENTER_RIGHT" spacing="2">
-                <Label styleClass="balance-caption" text="Số dư" />
-                <Label fx:id="balanceLabel" styleClass="balance-value" />
-            </VBox>
-            <HBox alignment="CENTER" spacing="8" styleClass="live-badge">
-                <Label styleClass="live-label" text="Live" />
-            </HBox>
-            <HBox alignment="CENTER_LEFT" spacing="10" styleClass="user-block">
-                <VBox alignment="CENTER_LEFT" spacing="3">
-                    <Label fx:id="userNameLabel" styleClass="user-name" />
+            <HBox alignment="CENTER_LEFT" spacing="14" styleClass="user-block">
+                <VBox alignment="CENTER" spacing="3">
+                    <Label fx:id="userNameLabel" alignment="CENTER" contentDisplay="CENTER" styleClass="user-name" />
                     <Label fx:id="userRoleLabel" styleClass="user-role-badge" />
+                </VBox>
+                <VBox alignment="CENTER_RIGHT" spacing="2">
+                    <Label styleClass="balance-caption" text="Số dư" />
+                    <Label fx:id="balanceLabel" styleClass="balance-value" text="0 ₫" />
                 </VBox>
             </HBox>
 
@@ -34,8 +31,7 @@
         <VBox spacing="8" styleClass="sidebar">
             <Label styleClass="sidebar-caption" text="Điều hướng" />
             <Button fx:id="homeNav" onAction="#handleHome" styleClass="nav-item, nav-item-active" text="Trang chủ" />
-            <Button fx:id="joiningNav" onAction="#handleJoining" styleClass="nav-item" text="Phiên đang tham gia" />
-            <Button fx:id="historyNav" onAction="#handleHistory" styleClass="nav-item" text="Lịch sử đấu giá" />
+            <Button fx:id="wonProductsNav" onAction="#handleWonProducts" styleClass="nav-item" text="Sản phẩm đã thắng" />
             <Button fx:id="myProductsNav" onAction="#handleMyProducts" styleClass="nav-item" text="Sản phẩm của tôi" />
             <Region VBox.vgrow="ALWAYS" />
             <Button onAction="#handleLogout" styleClass="nav-item, logout-button" text="Đăng xuất" />
@@ -46,8 +42,8 @@
             <VBox spacing="18" styleClass="main-content">
 
                 <VBox spacing="6">
-                    <Label styleClass="content-title" text="Phiên đấu giá" />
-                    <Label styleClass="content-subtitle" text="Xem thông tin phiên và vào phòng đấu giá khi sẵn sàng." />
+                    <Label fx:id="contentTitle" styleClass="content-title" text="Phiên đấu giá" />
+                    <Label fx:id="contentSubtitle" styleClass="content-subtitle" text="Xem thông tin phiên và vào phòng đấu giá khi sẵn sàng." />
                 </VBox>
                 <HBox alignment="CENTER_LEFT" spacing="10" styleClass="filter-bar">
                     <Label styleClass="filter-label" text="Trạng thái" />

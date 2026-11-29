@@ -8,6 +8,7 @@ import com.auction.client.util.UserSession;
 import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.item.Item;
+import com.auction.common.model.user.Bidder;
 import com.auction.common.model.user.User;
 import com.auction.server.dao.impl.AuctionDaoImpl;
 import com.auction.server.dao.impl.BidDaoImpl;
@@ -17,6 +18,7 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -38,7 +40,6 @@ import java.util.Objects;
 public class HomeController {
     @FXML private TextField searchField;
     @FXML private ComboBox<String> categoryCombo;
-    @FXML private Label balanceLabel;
     @FXML private ToggleGroup statusFilterGroup;
     @FXML private ToggleButton filterAll;
     @FXML private ToggleButton filterOpen;
@@ -49,11 +50,13 @@ public class HomeController {
     @FXML private VBox emptyState;
     @FXML private Label emptyTitle;
     @FXML private Label emptySubtitle;
+    @FXML private Label contentTitle;
+    @FXML private Label contentSubtitle;
     @FXML private Button homeNav;
-    @FXML private Button joiningNav;
-    @FXML private Button historyNav;
+    @FXML private Button wonProductsNav;
     @FXML private Button myProductsNav;
 
+    @FXML private Label  balanceLabel;
     @FXML private Label  userNameLabel;
     @FXML private Label  userRoleLabel;
 
@@ -64,7 +67,6 @@ public class HomeController {
 
     @FXML
     private void initialize() {
-        balanceLabel.setText(formatVnd(0));
         categoryCombo.getItems().addAll("Tất cả danh mục", "Điện tử", "Nghệ thuật", "Xe cộ");
         categoryCombo.getSelectionModel().selectFirst();
         loadItemsFromDb();
@@ -78,10 +80,21 @@ public class HomeController {
         setUserBlock(
                 (fullName != null && !fullName.isBlank()) ? fullName : "Demo User",
                 (role     != null && !role.isBlank())     ? role     : "BIDDER");
+        loadUserBalance(session);
+    }
 
-        if (session.isAdmin()) {
-            try { SceneNavigator.goAdmin(balanceLabel); } catch (IOException ignored) {}
+    private void loadUserBalance(UserSession session) {
+        double balance = 0.00000;
+        String userId = session.getUserId();
+        if (userId != null && !userId.isBlank()) {
+            try {
+                User user = new UserDaoImpl().findById(userId);
+                if (user instanceof Bidder bidder) {
+                    balance = bidder.getBalance();
+                }
+            } catch (DataAccessException ignored) {}
         }
+        balanceLabel.setText(formatVnd(balance));
     }
 
     private void loadItemsFromDb() {
@@ -128,19 +141,30 @@ public class HomeController {
     @FXML private void handleHome() { showHome(); }
 
     @FXML
-    private void handleJoining() {
-        showPlaceholder(joiningNav, "Phiên đang tham gia", "Các phiên bạn đã trả giá sẽ xuất hiện tại đây.");
-    }
-
-    @FXML
-    private void handleHistory() {
-        showPlaceholder(historyNav, "Lịch sử đấu giá", "Theo dõi các phiên đã kết thúc và kết quả của bạn.");
+    private void handleWonProducts() {
+        if (UserSession.getInstance().isSeller()) {
+            showWarning("Seller không thể vào.");
+            return;
+        }
+        showWonProducts();
     }
 
     @FXML
     private void handleMyProducts() throws IOException {
+        if (!UserSession.getInstance().isSeller()) {
+            showWarning("Chỉ người bán (Seller) mới được vào.");
+            return;
+        }
         stopCountdown();
         SceneNavigator.goMyProducts(myProductsNav);
+    }
+
+    private void showWarning(String message) {
+        Alert alert = new Alert(Alert.AlertType.WARNING);
+        alert.setTitle("Thông báo");
+        alert.setHeaderText(null);
+        alert.setContentText(message);
+        alert.showAndWait();
     }
 
     @FXML
@@ -152,24 +176,22 @@ public class HomeController {
 
     private void showHome() {
         currentSection = "home";
+        contentTitle.setText("Phiên đấu giá");
+        contentSubtitle.setText("Xem thông tin phiên và vào phòng đấu giá khi sẵn sàng.");
         setActiveNav(homeNav);
         applyFilters();
     }
 
-    private void showPlaceholder(Button nav, String title, String subtitle) {
-        currentSection = "placeholder";
-        setActiveNav(nav);
-        auctionFlow.getChildren().clear();
-        auctionFlow.setVisible(false);
-        auctionFlow.setManaged(false);
-        emptyState.setVisible(true);
-        emptyState.setManaged(true);
-        emptyTitle.setText(title);
-        emptySubtitle.setText(subtitle);
+    private void showWonProducts() {
+        currentSection = "won";
+        contentTitle.setText("Sản phẩm đã thắng");
+        contentSubtitle.setText("Các sản phẩm mà bạn đang là người dẫn đầu.");
+        setActiveNav(wonProductsNav);
+        applyFilters();
     }
 
     private void setActiveNav(Button selected) {
-        List.of(homeNav, joiningNav, historyNav, myProductsNav).forEach(b ->
+        List.of(homeNav, wonProductsNav, myProductsNav).forEach(b ->
                 b.getStyleClass().remove("nav-item-active"));
         if (!selected.getStyleClass().contains("nav-item-active"))
             selected.getStyleClass().add("nav-item-active");
@@ -177,27 +199,43 @@ public class HomeController {
 
     private void bindFilters() {
         searchField.textProperty().addListener((obs, o, n) -> {
-            if ("home".equals(currentSection)) applyFilters();
+            if (isFilterableSection()) applyFilters();
         });
         categoryCombo.valueProperty().addListener((obs, o, n) -> {
-            if ("home".equals(currentSection)) applyFilters();
+            if (isFilterableSection()) applyFilters();
         });
         statusFilterGroup.selectedToggleProperty().addListener((obs, oldToggle, selected) -> {
             if (selected == null && oldToggle != null) { oldToggle.setSelected(true); return; }
-            if ("home".equals(currentSection)) applyFilters();
+            if (isFilterableSection()) applyFilters();
         });
     }
 
+    private boolean isFilterableSection() {
+        return "home".equals(currentSection) || "won".equals(currentSection);
+    }
+
     private void applyFilters() {
-        currentSection = "home";
+        boolean wonOnly = "won".equals(currentSection);
         String keyword  = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
         String category = categoryCombo.getValue();
         List<AuctionItem> visible = items.stream()
+                .filter(item -> !wonOnly || isCurrentUserLeader(item))
                 .filter(item -> keyword.isEmpty() || item.getName().toLowerCase(Locale.ROOT).contains(keyword))
                 .filter(item -> category == null || "Tất cả danh mục".equals(category) || item.getCategory().equals(category))
                 .filter(this::matchesStatusFilter)
                 .toList();
         renderCards(visible);
+    }
+
+    private boolean isCurrentUserLeader(AuctionItem item) {
+        UserSession session = UserSession.getInstance();
+        String currentUserId = session.getUserId();
+        if (currentUserId != null && !currentUserId.isBlank() && item.getLeaderId() != null) {
+            return currentUserId.equals(item.getLeaderId());
+        }
+        String leaderName = item.getLeaderName();
+        if (leaderName == null || leaderName.isBlank()) return false;
+        return leaderName.equals(session.getFullName()) || leaderName.equals(session.getUsername());
     }
 
     private boolean matchesStatusFilter(AuctionItem item) {
@@ -220,8 +258,13 @@ public class HomeController {
             auctionFlow.setManaged(false);
             emptyState.setVisible(true);
             emptyState.setManaged(true);
-            emptyTitle.setText("Không có phiên phù hợp");
-            emptySubtitle.setText("Thử đổi bộ lọc, danh mục hoặc từ khóa tìm kiếm.");
+            if ("won".equals(currentSection)) {
+                emptyTitle.setText("Chưa có sản phẩm phù hợp");
+                emptySubtitle.setText("Các sản phẩm mà bạn đang là người dẫn đầu sẽ xuất hiện tại đây.");
+            } else {
+                emptyTitle.setText("Không có phiên phù hợp");
+                emptySubtitle.setText("Thử đổi bộ lọc, danh mục hoặc từ khóa tìm kiếm.");
+            }
             return;
         }
 

@@ -54,9 +54,7 @@
                         <VBox spacing="8">
                             <Label styleClass="price-card-heading" text="NGƯỜI DẪN ĐẦU" />
                             <HBox alignment="CENTER_LEFT" spacing="12">
-                                <StackPane>
-                                    <Label fx:id="leaderInitial" styleClass="leader-initial" />
-                                </StackPane>
+                                <StackPane />
                                 <VBox spacing="2">
                                     <Label fx:id="leaderNameLabel" styleClass="leader-name" />
                                     <Label fx:id="leaderPriceLabel" styleClass="leader-bid" />
@@ -65,20 +63,6 @@
                         </VBox>
                     </VBox>
                     <Button fx:id="enterRoomButton" maxWidth="Infinity" onAction="#handleEnterRoom" styleClass="enter-room-button" text="Vào phòng đấu giá →" />
-                    <HBox spacing="12" styleClass="stat-row">
-                        <VBox styleClass="stat-box" HBox.hgrow="ALWAYS">
-                            <Label styleClass="stat-label" text="Lượt trả giá" />
-                            <Label fx:id="statBidCount" styleClass="stat-value" />
-                        </VBox>
-                        <VBox styleClass="stat-box" HBox.hgrow="ALWAYS">
-                            <Label styleClass="stat-label" text="Trạng thái" />
-                            <Label fx:id="statStatus" styleClass="stat-value" />
-                        </VBox>
-                        <VBox styleClass="stat-box" HBox.hgrow="ALWAYS">
-                            <Label styleClass="stat-label" text="Thời gian" />
-                            <Label fx:id="statTime" styleClass="stat-value" />
-                        </VBox>
-                    </HBox>
 
                 </VBox>
             </HBox>

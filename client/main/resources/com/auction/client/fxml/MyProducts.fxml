@@ -16,8 +16,7 @@
         <VBox spacing="8" styleClass="sidebar">
             <Label styleClass="sidebar-caption" text="Điều hướng" />
             <Button fx:id="homeNav" onAction="#handleHome" styleClass="nav-item" text="Trang chủ" />
-            <Button onAction="#handleJoining" styleClass="nav-item" text="Phiên đang tham gia" />
-            <Button onAction="#handleHistory" styleClass="nav-item" text="Lịch sử đấu giá" />
+            <Button onAction="#handleWonProducts" styleClass="nav-item" text="Sản phẩm đã thắng" />
             <Button fx:id="myProductsNav" onAction="#handleMyProducts" styleClass="nav-item, nav-item-active" text="Sản phẩm của tôi" />
             <Region VBox.vgrow="ALWAYS" />
             <Button onAction="#handleLogout" styleClass="nav-item, logout-button" text="Đăng xuất" />
@@ -56,6 +55,24 @@
                             <Label styleClass="field-label" text="Mô tả" />
                             <TextArea fx:id="itemDescriptionField" prefRowCount="3" promptText="Mô tả ngắn về sản phẩm" styleClass="dark-area" wrapText="true" />
                         </VBox>
+
+                        <HBox spacing="14">
+                            <VBox spacing="8">
+                                <Label styleClass="field-label" text="Thời gian bắt đầu" />
+                                <HBox spacing="8">
+                                    <DatePicker fx:id="startDatePicker" promptText="Ngày" styleClass="dark-date" />
+                                    <TextField fx:id="startTimeField" promptText="HH:mm" styleClass="search-field, compact-field" />
+                                </HBox>
+                                <Label styleClass="field-hint" text="Để trống để bắt đầu ngay" />
+                            </VBox>
+                            <VBox spacing="8">
+                                <Label styleClass="field-label" text="Kết thúc sau" />
+                                <HBox alignment="CENTER_LEFT" spacing="8">
+                                    <TextField fx:id="durationMinutesField" promptText="Số phút" styleClass="search-field, compact-field" />
+                                    <Label styleClass="field-hint" text="phút" />
+                                </HBox>
+                            </VBox>
+                        </HBox>
 
                         <VBox fx:id="electronicsFields" managed="false" spacing="12" visible="false">
                             <Label styleClass="form-heading" text="Thông tin thêm về sản phẩm điện tử" />

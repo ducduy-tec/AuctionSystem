@@ -4,6 +4,7 @@ public final class UserSession {
 
     private static UserSession instance;
 
+    private String userId;
     private String username;
     private String fullName;
     private String role;
@@ -17,19 +18,26 @@ public final class UserSession {
         return instance;
     }
 
-    public static void login(String username, String fullName, String role) {
+    public static void login(String userId, String username, String fullName, String role) {
         UserSession s = getInstance();
+        s.userId   = userId;
         s.username = username;
         s.fullName = fullName;
         s.role     = role != null ? role.toUpperCase() : "BIDDER";
     }
-
-    public static void logout() {
-        getInstance().username = null;
-        getInstance().fullName = null;
-        getInstance().role     = null;
+    public static void login(String username, String fullName, String role) {
+        login(null, username, fullName, role);
     }
 
+    public static void logout() {
+        UserSession s = getInstance();
+        s.userId   = null;
+        s.username = null;
+        s.fullName = null;
+        s.role     = null;
+    }
+
+    public String getUserId()   { return userId; }
     public String getUsername() { return username; }
     public String getFullName() { return fullName != null ? fullName : username; }
     public String getRole()     { return role != null ? role : "BIDDER"; }

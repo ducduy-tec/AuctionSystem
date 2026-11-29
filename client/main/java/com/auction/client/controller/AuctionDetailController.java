@@ -24,13 +24,10 @@ public class AuctionDetailController {
     @FXML private Label     remainingLabel;
     @FXML private Label   itemNameLabel;
     @FXML private Label   currentPriceLabel;
-    @FXML private Label   leaderInitial;
     @FXML private Label   leaderNameLabel;
     @FXML private Label   leaderPriceLabel;
     @FXML private Button  enterRoomButton;
-    @FXML private Label   statBidCount;
-    @FXML private Label   statStatus;
-    @FXML private Label   statTime;
+
 
     private AuctionItem item;
     public void show(AuctionItem item) {
@@ -58,11 +55,6 @@ public class AuctionDetailController {
         String leaderInitialText = hasLeader
                 ? String.valueOf(leader.trim().charAt(0)).toUpperCase()
                 : "—";
-        leaderInitial.setText(leaderInitialText);
-
-        statBidCount.setText(String.valueOf(item.getBidCount()));
-        statStatus.setText(item.getStatus().getLabel());
-        statTime.setText(item.formattedRemaining());
 
         enterRoomButton.setDisable(false);
     }

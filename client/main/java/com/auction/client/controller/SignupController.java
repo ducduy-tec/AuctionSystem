@@ -95,7 +95,7 @@ public class SignupController {
                     ? new Seller(null, username, hash, username, email, "")
                     : new Bidder(null, username, hash, username, email, 0.0, "");
             dao.insert(newUser);
-            UserSession.login(username, username, role);
+            UserSession.login(newUser.getId(), username, username, role);
             SceneNavigator.goHome(signupButton);
         } catch (DataAccessException e) {
             showError("Lỗi: " + e.getMessage());

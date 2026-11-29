@@ -17,7 +17,9 @@ public class AuctionItem {
     private int bidCount;
     private long remainingSeconds;
     private AuctionStatus status;
+    private String leaderId;
     private String leaderName;
+    private long runningDurationSeconds = DEFAULT_RUNNING_SECONDS;
 
     public AuctionItem(String id, String name, String category, double currentHighestBid,
                        int bidCount, long remainingSeconds, AuctionStatus status, Color placeholderColor) {
@@ -29,6 +31,10 @@ public class AuctionItem {
         this.remainingSeconds = remainingSeconds;
         this.status = status;
         this.placeholderColor = placeholderColor;
+    }
+
+    public void setRunningDurationSeconds(long runningDurationSeconds) {
+        this.runningDurationSeconds = Math.max(0, runningDurationSeconds);
     }
 
     public String getId() {
@@ -74,7 +80,7 @@ public class AuctionItem {
             }
             if (remainingSeconds == 0) {
                 status = AuctionStatus.RUNNING;
-                remainingSeconds = DEFAULT_RUNNING_SECONDS;
+                remainingSeconds = runningDurationSeconds;
             }
             return;
         }
@@ -92,6 +98,8 @@ public class AuctionItem {
         return status == AuctionStatus.OPEN || status == AuctionStatus.RUNNING;
     }
 
+    public String getLeaderId() { return leaderId; }
+    public void setLeaderId(String leaderId) { this.leaderId = leaderId; }
     public String getLeaderName() { return leaderName; }
     public void setLeaderName(String leaderName) { this.leaderName = leaderName; }
 

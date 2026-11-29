@@ -27,11 +27,12 @@ public class AuctionDaoImpl implements AuctionDao {
     @Override
     public void insert(Auction auction) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(INSERT_SQL, Statement.RETURN_GENERATED_KEYS)) {
+             PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
             fillParameters(ps, auction);
             ps.executeUpdate();
 
-            try (ResultSet keys = ps.getGeneratedKeys()) {
+            try (Statement st = conn.createStatement();
+                 ResultSet keys = st.executeQuery("SELECT last_insert_rowid()")) {
                 if (keys.next()) {
                     auction.setId(String.valueOf(keys.getLong(1)));
                 }
