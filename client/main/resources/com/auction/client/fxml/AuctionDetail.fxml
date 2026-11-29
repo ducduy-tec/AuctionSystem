@@ -63,6 +63,7 @@
                         </VBox>
                     </VBox>
                     <Button fx:id="enterRoomButton" maxWidth="Infinity" onAction="#handleEnterRoom" styleClass="enter-room-button" text="Vào phòng đấu giá →" />
+                    <Button fx:id="payButton" managed="false" maxWidth="Infinity" onAction="#handlePay" styleClass="pay-button" text="Thanh toán ngay" visible="false" />
 
                 </VBox>
             </HBox>

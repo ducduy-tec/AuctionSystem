@@ -72,6 +72,9 @@ public class HomeController {
         loadItemsFromDb();
         bindFilters();
         startCountdown();
+        auctionFlow.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (newScene == null) stopCountdown();
+        });
         showHome();
 
         UserSession session = UserSession.getInstance();
@@ -118,6 +121,7 @@ public class HomeController {
                 }
 
                 AuctionItem ai = AuctionMapper.toAuctionItem(auction, item, bidCount, leaderName);
+                AuctionMapper.syncExpiredStatusIfNeeded(auction, ai.getStatus());
                 items.add(ai);
             }
         } catch (DataAccessException e) {
@@ -289,7 +293,13 @@ public class HomeController {
 
     private void startCountdown() {
         countdown = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
-            items.forEach(AuctionItem::tick);
+            for (AuctionItem item : items) {
+                AuctionStatus before = item.getStatus();
+                item.tick();
+                if (item.getStatus() != before) {
+                    AuctionMapper.updateStatusInDb(item.getId(), item.getStatus());
+                }
+            }
             cards.forEach(AuctionCardController::refresh);
         }));
         countdown.setCycleCount(Timeline.INDEFINITE);

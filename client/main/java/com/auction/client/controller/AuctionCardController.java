@@ -2,6 +2,7 @@ package com.auction.client.controller;
 
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
+import com.auction.client.util.AuctionMapper;
 import com.auction.client.util.SceneNavigator;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
@@ -25,6 +26,7 @@ public class AuctionCardController {
     @FXML private Label bidCountLabel;
     @FXML private Label countdownLabel;
     @FXML private Button enterRoomButton;
+    @FXML private Button payButton;
 
     private AuctionItem item;
 
@@ -45,8 +47,20 @@ public class AuctionCardController {
         countdownLabel.setText(item.formattedRemaining());
         countdownLabel.pseudoClassStateChanged(
                 URGENT,
-                item.getStatus() == AuctionStatus.RUNNING && item.getRemainingSeconds() <= 3600);
-        enterRoomButton.setDisable(!item.canEnterRoom());
+                (item.getStatus() == AuctionStatus.RUNNING && item.getRemainingSeconds() <= 3600)
+                        || item.getStatus() == AuctionStatus.FINISHED);
+        enterRoomButton.setDisable(false);
+        boolean showPay = item.getStatus() == AuctionStatus.FINISHED && item.isCurrentUserLeader();
+        payButton.setVisible(showPay);
+        payButton.setManaged(showPay);
+    }
+
+    @FXML
+    private void handlePay() {
+        if (AuctionMapper.completePayment(item)) {
+            refresh();
+            SceneNavigator.showInfo("Thanh toán", "Thanh toán thành công!");
+        }
     }
 
     @FXML

@@ -1,9 +1,11 @@
 package com.auction.client.util;
 
+import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.item.Item;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
+import com.auction.server.dao.impl.AuctionDaoImpl;
 
 import javafx.scene.paint.Color;
 
@@ -11,6 +13,8 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 
 public final class AuctionMapper {
+
+    public static final Duration PAYMENT_GRACE = Duration.ofMinutes(5);
 
     private static final Color[] PALETTE = {
         Color.web("#245c78"), Color.web("#5a3a6e"), Color.web("#4a3a1e"),
@@ -66,12 +70,20 @@ public final class AuctionMapper {
         if (mapped == AuctionStatus.OPEN) {
             if (startTime != null && startTime.isAfter(now)) return AuctionStatus.OPEN;
             if (endTime != null && endTime.isAfter(now)) return AuctionStatus.RUNNING;
-            return AuctionStatus.FINISHED;
+            return (endTime == null || endTime.plus(PAYMENT_GRACE).isAfter(now))
+                    ? AuctionStatus.FINISHED
+                    : AuctionStatus.CANCELLED;
         }
         if (mapped == AuctionStatus.RUNNING) {
-            return (endTime != null && endTime.isAfter(now))
-                    ? AuctionStatus.RUNNING
-                    : AuctionStatus.FINISHED;
+            if (endTime != null && endTime.isAfter(now)) return AuctionStatus.RUNNING;
+            return (endTime == null || endTime.plus(PAYMENT_GRACE).isAfter(now))
+                    ? AuctionStatus.FINISHED
+                    : AuctionStatus.CANCELLED;
+        }
+        if (mapped == AuctionStatus.FINISHED) {
+            return (endTime == null || endTime.plus(PAYMENT_GRACE).isAfter(now))
+                    ? AuctionStatus.FINISHED
+                    : AuctionStatus.CANCELLED;
         }
         return mapped;
     }
@@ -83,7 +95,51 @@ public final class AuctionMapper {
         if (status == AuctionStatus.RUNNING && auction.getEndTime() != null && auction.getEndTime().isAfter(now)) {
             return Duration.between(now, auction.getEndTime()).getSeconds();
         }
+        if (status == AuctionStatus.FINISHED) {
+            if (auction.getEndTime() == null) return AuctionItem.PAYMENT_TIMEOUT_SECONDS;
+            LocalDateTime deadline = auction.getEndTime().plus(PAYMENT_GRACE);
+            return deadline.isAfter(now) ? Duration.between(now, deadline).getSeconds() : 0;
+        }
         return 0;
+    }
+
+    public static boolean updateStatusInDb(String auctionId, AuctionStatus newStatus) {
+        if (auctionId == null || auctionId.isBlank() || newStatus == null) return false;
+        try {
+            AuctionDaoImpl dao = new AuctionDaoImpl();
+            Auction auction = dao.findById(auctionId);
+            if (auction == null) return true;
+            com.auction.common.model.AuctionStatus target = toCommonStatus(newStatus);
+            if (auction.getStatus() != target) {
+                auction.setStatus(target);
+                dao.update(auction);
+            }
+            return true;
+        } catch (DataAccessException e) {
+            return false;
+        }
+    }
+
+    public static boolean completePayment(AuctionItem item) {
+        if (item == null || item.getStatus() != AuctionStatus.FINISHED || !item.isCurrentUserLeader()) {
+            return false;
+        }
+        if (!updateStatusInDb(item.getId(), AuctionStatus.PAID)) {
+            return false;
+        }
+        item.setStatus(AuctionStatus.PAID);
+        return true;
+    }
+
+    public static void syncExpiredStatusIfNeeded(Auction auction, AuctionStatus resolvedStatus) {
+        if (auction == null || resolvedStatus == null) return;
+        com.auction.common.model.AuctionStatus target = toCommonStatus(resolvedStatus);
+        if (auction.getStatus() != target) {
+            auction.setStatus(target);
+            try {
+                new AuctionDaoImpl().update(auction);
+            } catch (DataAccessException ignored) {}
+        }
     }
 
     public static AuctionStatus mapStatus(com.auction.common.model.AuctionStatus s) {

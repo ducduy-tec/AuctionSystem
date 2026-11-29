@@ -62,6 +62,7 @@
                   <Button fx:id="plus100kButton" mnemonicParsing="false" onAction="#onAdd100k" styleClass="step-button" text="+100.000" />
                   <TextField fx:id="bidField" promptText="Nhập giá của bạn" styleClass="bid-field" />
                   <Button fx:id="placeBidButton" mnemonicParsing="false" onAction="#onPlaceBid" styleClass="place-bid-button" text="Đặt giá" />
+                  <Button fx:id="payButton" managed="false" mnemonicParsing="false" onAction="#onPay" styleClass="pay-button" text="Thanh toán" visible="false" />
                </children>
             </HBox>
             <Label fx:id="messageLabel" alignment="CENTER" managed="false" styleClass="message-label" visible="false" wrapText="true" />

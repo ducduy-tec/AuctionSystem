@@ -188,6 +188,22 @@
     -fx-background-color: #256340;
 }
 
+.pay-button {
+    -fx-background-color: #d97706;
+    -fx-background-radius: 12;
+    -fx-text-fill: #ffffff;
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-padding: 14 20;
+    -fx-cursor: hand;
+}
+.pay-button:hover {
+    -fx-background-color: #e68a19;
+}
+.pay-button:pressed {
+    -fx-background-color: #b45309;
+}
+
 .stat-row {
     -fx-padding: 0;
 }

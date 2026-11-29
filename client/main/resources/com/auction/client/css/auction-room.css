@@ -180,6 +180,19 @@
     -fx-opacity: 1;
 }
 
+.pay-button {
+    -fx-background-color: #d97706;
+    -fx-background-radius: 10;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+    -fx-padding: 10 18;
+    -fx-cursor: hand;
+}
+
+.pay-button:hover {
+    -fx-background-color: #e68a19;
+}
+
 .message-label {
     -fx-text-fill: #e08a8a;
     -fx-font-size: 12px;

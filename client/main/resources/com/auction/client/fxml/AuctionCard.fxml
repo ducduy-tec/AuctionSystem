@@ -32,5 +32,8 @@
         </HBox>
         <Button fx:id="enterRoomButton" text="Xem chi tiết" maxWidth="Infinity"
                 onAction="#handleOpenDetail" styleClass="room-button"/>
+        <Button fx:id="payButton" text="Thanh toán" maxWidth="Infinity"
+                managed="false" visible="false"
+                onAction="#handlePay" styleClass="pay-button"/>
     </VBox>
 </VBox>

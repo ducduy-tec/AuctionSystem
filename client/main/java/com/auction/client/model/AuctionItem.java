@@ -1,5 +1,6 @@
 package com.auction.client.model;
 
+import com.auction.client.util.UserSession;
 import javafx.scene.paint.Color;
 
 import java.text.NumberFormat;
@@ -8,6 +9,7 @@ import java.util.Locale;
 public class AuctionItem {
     private static final NumberFormat VND = NumberFormat.getInstance(Locale.of("vi", "VN"));
     private static final long DEFAULT_RUNNING_SECONDS = 2 * 3600L;
+    public static final long PAYMENT_TIMEOUT_SECONDS = 5 * 60L;
 
     private final String id;
     private final String name;
@@ -90,12 +92,33 @@ public class AuctionItem {
             }
             if (remainingSeconds == 0) {
                 status = AuctionStatus.FINISHED;
+                remainingSeconds = PAYMENT_TIMEOUT_SECONDS;
+            }
+            return;
+        }
+        if (status == AuctionStatus.FINISHED) {
+            if (remainingSeconds > 0) {
+                remainingSeconds--;
+            }
+            if (remainingSeconds == 0) {
+                status = AuctionStatus.CANCELLED;
             }
         }
     }
 
     public boolean canEnterRoom() {
         return status == AuctionStatus.OPEN || status == AuctionStatus.RUNNING;
+    }
+
+    public boolean isCurrentUserLeader() {
+        UserSession session = UserSession.getInstance();
+        if (session.isSeller() || session.isAdmin()) return false;
+        String currentUserId = session.getUserId();
+        if (currentUserId != null && !currentUserId.isBlank() && leaderId != null) {
+            return currentUserId.equals(leaderId);
+        }
+        if (leaderName == null || leaderName.isBlank()) return false;
+        return leaderName.equals(session.getFullName()) || leaderName.equals(session.getUsername());
     }
 
     public String getLeaderId() { return leaderId; }
@@ -117,7 +140,9 @@ public class AuctionItem {
             case RUNNING -> remainingSeconds > 0
                     ? "Còn " + formatDuration(remainingSeconds)
                     : AuctionStatus.FINISHED.getLabel();
-            case FINISHED -> "Chờ thanh toán";
+            case FINISHED -> remainingSeconds > 0
+                    ? "Chờ TT " + formatDuration(remainingSeconds)
+                    : "Hết hạn TT";
             case PAID -> AuctionStatus.PAID.getLabel();
             case CANCELLED -> AuctionStatus.CANCELLED.getLabel();
         };

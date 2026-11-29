@@ -53,6 +53,7 @@ public class AuctionRoomController {
     @FXML private Button plus50kButton;
     @FXML private Button plus100kButton;
     @FXML private Button placeBidButton;
+    @FXML private Button payButton;
 
     private final XYChart.Series<String, Number> priceSeries = new XYChart.Series<>();
     private final Map<String, String> userNameCache = new HashMap<>();
@@ -79,6 +80,9 @@ public class AuctionRoomController {
 
         hideMessage();
         bidField.textProperty().addListener((obs, oldVal, newVal) -> hideMessage());
+        clockLabel.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (newScene == null) stopTimelines();
+        });
     }
 
     public void open(AuctionItem item) {
@@ -112,6 +116,14 @@ public class AuctionRoomController {
             if (leader == null || leader.isBlank()) {
                 leader = fallbackItem.getLeaderName();
             }
+            fallbackItem.setStatus(roomStatus);
+            if (currentAuction.getCurrentWinnerId() != null) {
+                fallbackItem.setLeaderId(currentAuction.getCurrentWinnerId());
+            }
+            if (leader != null) {
+                fallbackItem.setLeaderName(leader);
+            }
+            AuctionMapper.syncExpiredStatusIfNeeded(currentAuction, roomStatus);
             leaderNameLabel.setText(leader != null && !leader.isBlank() ? leader : "Chưa có");
         } else {
             currentPrice = Math.max(0L, (long) fallbackItem.getCurrentHighestBid());
@@ -143,6 +155,7 @@ public class AuctionRoomController {
 
     private void applyRoomState() {
         boolean isSeller = UserSession.getInstance().isSeller();
+        updatePayButtonVisibility();
 
         if (roomStatus == AuctionStatus.RUNNING) {
             startClock();
@@ -167,11 +180,21 @@ public class AuctionRoomController {
             return;
         }
 
+        if (roomStatus == AuctionStatus.FINISHED) {
+            setBidControlsDisabled(true);
+            startClock();
+            startDbSync();
+            showMessage(isRoomLeader()
+                    ? "Phiên kết thúc! Hãy nhấn Thanh toán trong vòng 5 phút."
+                    : "Phiên đã kết thúc. Đang chờ người dẫn đầu thanh toán.");
+            return;
+        }
+
         clockLabel.setText("00:00:00");
         setBidControlsDisabled(true);
-        showMessage(isSeller
-                ? "Người bán (Seller) không thể đặt giá."
-                : "Phiên không còn nhận giá.");
+        showMessage(roomStatus == AuctionStatus.PAID
+                ? "Phiên đã thanh toán thành công."
+                : (isSeller ? "Người bán (Seller) không thể đặt giá." : "Phiên không còn nhận giá."));
     }
 
     public void onNewBid(String bidderName, long amount, LocalDateTime time) {
@@ -213,8 +236,10 @@ public class AuctionRoomController {
         if (left.isNegative() || left.isZero()) {
             if (roomStatus == AuctionStatus.OPEN) {
                 transitionToRunning();
-            } else {
+            } else if (roomStatus == AuctionStatus.RUNNING) {
                 endAuction();
+            } else if (roomStatus == AuctionStatus.FINISHED) {
+                cancelForUnpaid();
             }
             return;
         }
@@ -264,11 +289,20 @@ public class AuctionRoomController {
                 roomStatus = freshStatus;
                 targetTime = resolveTargetTime(fresh, freshStatus);
                 statusLabel.setText(roomStatus.getLabel());
-                if (roomStatus != AuctionStatus.OPEN && roomStatus != AuctionStatus.RUNNING) {
+                if (currentItem != null) currentItem.setStatus(roomStatus);
+                updatePayButtonVisibility();
+                if (roomStatus == AuctionStatus.FINISHED) {
+                    setBidControlsDisabled(true);
+                    showMessage(isRoomLeader()
+                            ? "Phiên kết thúc! Hãy nhấn Thanh toán trong vòng 5 phút."
+                            : "Phiên đã kết thúc. Đang chờ người dẫn đầu thanh toán.");
+                } else if (roomStatus != AuctionStatus.OPEN && roomStatus != AuctionStatus.RUNNING) {
                     stopTimelines();
                     clockLabel.setText("00:00:00");
                     setBidControlsDisabled(true);
-                    showMessage("Phiên không còn nhận giá.");
+                    showMessage(roomStatus == AuctionStatus.PAID
+                            ? "Phiên đã thanh toán thành công."
+                            : "Phiên không còn nhận giá.");
                 } else if (roomStatus == AuctionStatus.RUNNING && !UserSession.getInstance().isSeller()) {
                     setBidControlsDisabled(false);
                     hideMessage();
@@ -292,6 +326,11 @@ public class AuctionRoomController {
             String leader = resolveUserName(fresh.getCurrentWinnerId());
             if (leader != null && !leader.isBlank()) {
                 leaderNameLabel.setText(leader);
+                if (currentItem != null) {
+                    currentItem.setLeaderId(fresh.getCurrentWinnerId());
+                    currentItem.setLeaderName(leader);
+                    updatePayButtonVisibility();
+                }
             }
         } catch (DataAccessException ignored) {
         }
@@ -369,6 +408,10 @@ public class AuctionRoomController {
                 auctionDao.update(currentAuction);
 
                 userNameCache.put(bidderId, bidderName);
+                if (currentItem != null) {
+                    currentItem.setLeaderId(bidderId);
+                    currentItem.setLeaderName(bidderName);
+                }
                 loadedBidCount++;
                 hideMessage();
                 onNewBid(bidderName, amount, bid.getBidTime());
@@ -403,7 +446,50 @@ public class AuctionRoomController {
     private static LocalDateTime resolveTargetTime(Auction auction, AuctionStatus status) {
         if (status == AuctionStatus.OPEN) return auction.getStartTime();
         if (status == AuctionStatus.RUNNING) return auction.getEndTime();
+        if (status == AuctionStatus.FINISHED && auction.getEndTime() != null) {
+            return auction.getEndTime().plus(AuctionMapper.PAYMENT_GRACE);
+        }
         return null;
+    }
+
+    private boolean isRoomLeader() {
+        UserSession session = UserSession.getInstance();
+        if (session.isSeller() || session.isAdmin()) return false;
+        if (currentAuction != null && currentAuction.getCurrentWinnerId() != null
+                && session.getUserId() != null && !session.getUserId().isBlank()) {
+            return session.getUserId().equals(currentAuction.getCurrentWinnerId());
+        }
+        return currentItem != null && currentItem.isCurrentUserLeader();
+    }
+
+    private void updatePayButtonVisibility() {
+        boolean showPay = roomStatus == AuctionStatus.FINISHED && isRoomLeader();
+        payButton.setVisible(showPay);
+        payButton.setManaged(showPay);
+    }
+
+    @FXML
+    private void onPay() {
+        if (roomStatus != AuctionStatus.FINISHED || !isRoomLeader()) return;
+        String auctionId = currentAuction != null ? currentAuction.getId()
+                : (currentItem != null ? currentItem.getId() : null);
+        if (!AuctionMapper.updateStatusInDb(auctionId, AuctionStatus.PAID)) {
+            showMessage("Không thể cập nhật thanh toán.");
+            return;
+        }
+        if (currentAuction != null) {
+            currentAuction.setStatus(com.auction.common.model.AuctionStatus.PAID);
+        }
+        if (currentItem != null) {
+            currentItem.setStatus(AuctionStatus.PAID);
+        }
+        roomStatus = AuctionStatus.PAID;
+        statusLabel.setText(AuctionStatus.PAID.getLabel());
+        clockLabel.setText("00:00:00");
+        stopTimelines();
+        updatePayButtonVisibility();
+        showMessage("Thanh toán thành công!");
+        SceneNavigator.showInfo("Thanh toán", "Thanh toán thành công!");
     }
 
     private void showMessage(String text) {
@@ -430,18 +516,42 @@ public class AuctionRoomController {
 
     private void endAuction() {
         roomStatus = AuctionStatus.FINISHED;
-        clockLabel.setText("00:00:00");
         statusLabel.setText(AuctionStatus.FINISHED.getLabel());
         setBidControlsDisabled(true);
-        stopTimelines();
-        if (currentAuction != null
-                && (currentAuction.getStatus() == com.auction.common.model.AuctionStatus.OPEN
-                    || currentAuction.getStatus() == com.auction.common.model.AuctionStatus.RUNNING)) {
-            currentAuction.setStatus(com.auction.common.model.AuctionStatus.FINISHED);
-            try {
-                auctionDao.update(currentAuction);
-            } catch (DataAccessException ignored) {}
+        if (currentItem != null) {
+            currentItem.setStatus(AuctionStatus.FINISHED);
         }
+        if (currentAuction != null) {
+            AuctionMapper.syncExpiredStatusIfNeeded(currentAuction, AuctionStatus.FINISHED);
+            targetTime = currentAuction.getEndTime() != null
+                    ? currentAuction.getEndTime().plus(AuctionMapper.PAYMENT_GRACE)
+                    : LocalDateTime.now().plus(AuctionMapper.PAYMENT_GRACE);
+        } else {
+            targetTime = LocalDateTime.now().plus(AuctionMapper.PAYMENT_GRACE);
+        }
+        updatePayButtonVisibility();
+        showMessage(isRoomLeader()
+                ? "Phiên kết thúc! Hãy nhấn Thanh toán trong vòng 5 phút."
+                : "Phiên đã kết thúc. Đang chờ người dẫn đầu thanh toán.");
+        updateClockText();
+    }
+
+    private void cancelForUnpaid() {
+        roomStatus = AuctionStatus.CANCELLED;
+        clockLabel.setText("00:00:00");
+        statusLabel.setText(AuctionStatus.CANCELLED.getLabel());
+        setBidControlsDisabled(true);
+        stopTimelines();
+        if (currentItem != null) {
+            currentItem.setStatus(AuctionStatus.CANCELLED);
+        }
+        if (currentAuction != null) {
+            AuctionMapper.syncExpiredStatusIfNeeded(currentAuction, AuctionStatus.CANCELLED);
+        } else if (currentItem != null) {
+            AuctionMapper.updateStatusInDb(currentItem.getId(), AuctionStatus.CANCELLED);
+        }
+        updatePayButtonVisibility();
+        showMessage("Quá 5 phút chưa thanh toán — phiên đã bị hủy.");
     }
 
     public void close() {

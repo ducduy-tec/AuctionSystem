@@ -62,6 +62,7 @@ public class AdminController {
                 if (item == null) continue;
                 int bidCount = bidDao.findByAuctionId(auction.getId()).size();
                 AuctionItem ai = AuctionMapper.toAuctionItem(auction, item, bidCount, null);
+                AuctionMapper.syncExpiredStatusIfNeeded(auction, ai.getStatus());
                 allItems.add(ai);
                 allAuctions.add(auction);
             }
