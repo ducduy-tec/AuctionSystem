@@ -1,103 +1,71 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.scene.control.Button?>
-<?import javafx.scene.control.ComboBox?>
-<?import javafx.scene.control.Label?>
-<?import javafx.scene.control.ScrollPane?>
-<?import javafx.scene.control.TextField?>
-<?import javafx.scene.control.ToggleButton?>
-<?import javafx.scene.control.ToggleGroup?>
-<?import javafx.scene.layout.BorderPane?>
-<?import javafx.scene.layout.FlowPane?>
-<?import javafx.scene.layout.HBox?>
-<?import javafx.scene.layout.Region?>
-<?import javafx.scene.layout.StackPane?>
-<?import javafx.scene.layout.VBox?>
-<?import javafx.scene.shape.Circle?>
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
 
-<BorderPane xmlns="http://javafx.com/javafx/21"
-            xmlns:fx="http://javafx.com/fxml/1"
-            fx:controller="com.auction.client.controller.HomeController"
-            styleClass="home-root"
-            stylesheets="@../css/home.css">
+<BorderPane styleClass="home-root" stylesheets="@../css/home.css" xmlns="http://javafx.com/javafx/17.0.12" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.auction.client.controller.HomeController">
 
     <fx:define>
-        <ToggleGroup fx:id="statusFilterGroup"/>
+        <ToggleGroup fx:id="statusFilterGroup" />
     </fx:define>
-
     <top>
         <HBox alignment="CENTER_LEFT" spacing="14" styleClass="top-navbar">
-            <Label text="AUCTION" styleClass="brand-title"/>
 
-            <TextField fx:id="searchField"
-                       promptText="Tìm kiếm sản phẩm..."
-                       styleClass="search-field"
-                       HBox.hgrow="ALWAYS"/>
-
-            <ComboBox fx:id="categoryCombo"
-                      promptText="Danh mục"
-                      prefWidth="180"
-                      styleClass="dark-combo"/>
-
-            <VBox alignment="CENTER_RIGHT" spacing="2">
-                <Label text="Số dư" styleClass="balance-caption"/>
-                <Label fx:id="balanceLabel" styleClass="balance-value"/>
-            </VBox>
-
-            <HBox alignment="CENTER" spacing="8" styleClass="live-badge">
-                <Circle fx:id="liveDot" radius="5" fill="#3d9a5f"/>
-                <Label text="Live" styleClass="live-label"/>
+            <Label styleClass="brand-title" text="AUCTION" />
+            <TextField fx:id="searchField" promptText="Tìm kiếm sản phẩm..." styleClass="search-field" HBox.hgrow="ALWAYS" />
+            <ComboBox fx:id="categoryCombo" prefWidth="180" promptText="Danh mục" styleClass="dark-combo" />
+            <HBox alignment="CENTER_LEFT" spacing="14" styleClass="user-block">
+                <VBox alignment="CENTER" spacing="3">
+                    <Label fx:id="userNameLabel" alignment="CENTER" contentDisplay="CENTER" styleClass="user-name" />
+                    <Label fx:id="userRoleLabel" styleClass="user-role-badge" />
+                </VBox>
+                <VBox alignment="CENTER_RIGHT" spacing="2">
+                    <Label styleClass="balance-caption" text="Số dư" />
+                    <Label fx:id="balanceLabel" styleClass="balance-value" text="0 ₫" />
+                </VBox>
             </HBox>
 
-            <Button text="Hồ sơ cá nhân" onAction="#handleProfile" styleClass="profile-button"/>
         </HBox>
     </top>
-
     <left>
         <VBox spacing="8" styleClass="sidebar">
-            <Label text="Điều hướng" styleClass="sidebar-caption"/>
-            <Button fx:id="homeNav" text="Trang chủ" onAction="#handleHome" styleClass="nav-item, nav-item-active"/>
-            <Button fx:id="joiningNav" text="Phiên đang tham gia" onAction="#handleJoining" styleClass="nav-item"/>
-            <Button fx:id="historyNav" text="Lịch sử đấu giá" onAction="#handleHistory" styleClass="nav-item"/>
-            <Button fx:id="myProductsNav" text="Sản phẩm của tôi" onAction="#handleMyProducts" styleClass="nav-item"/>
-            <Button fx:id="walletNav" text="Quản lý ví" onAction="#handleWallet" styleClass="nav-item"/>
-            <Region VBox.vgrow="ALWAYS"/>
-            <Button text="Đăng xuất" onAction="#handleLogout" styleClass="nav-item, logout-button"/>
+            <Label styleClass="sidebar-caption" text="Điều hướng" />
+            <Button fx:id="homeNav" onAction="#handleHome" styleClass="nav-item, nav-item-active" text="Trang chủ" />
+            <Button fx:id="wonProductsNav" onAction="#handleWonProducts" styleClass="nav-item" text="Sản phẩm đã thắng" />
+            <Button fx:id="myProductsNav" onAction="#handleMyProducts" styleClass="nav-item" text="Sản phẩm của tôi" />
+            <Region VBox.vgrow="ALWAYS" />
+            <Button onAction="#handleLogout" styleClass="nav-item, logout-button" text="Đăng xuất" />
         </VBox>
     </left>
-
     <center>
         <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="main-scroll">
             <VBox spacing="18" styleClass="main-content">
+
                 <VBox spacing="6">
-                    <Label text="Phiên đấu giá" styleClass="content-title"/>
-                    <Label text="Xem thông tin phiên và vào phòng đấu giá khi sẵn sàng." styleClass="content-subtitle"/>
+                    <Label fx:id="contentTitle" styleClass="content-title" text="Phiên đấu giá" />
+                    <Label fx:id="contentSubtitle" styleClass="content-subtitle" text="Xem thông tin phiên và vào phòng đấu giá khi sẵn sàng." />
                 </VBox>
-
-                <HBox spacing="10" alignment="CENTER_LEFT" styleClass="filter-bar">
-                    <Label text="Trạng thái" styleClass="filter-label"/>
-                    <ToggleButton fx:id="filterAll" text="Tất cả" selected="true"
-                                  toggleGroup="$statusFilterGroup" styleClass="filter-chip"/>
-                    <ToggleButton fx:id="filterOpen" text="Open"
-                                  toggleGroup="$statusFilterGroup" styleClass="filter-chip"/>
-                    <ToggleButton fx:id="filterRunning" text="Running"
-                                  toggleGroup="$statusFilterGroup" styleClass="filter-chip"/>
-                    <ToggleButton fx:id="filterFinished" text="Finished"
-                                  toggleGroup="$statusFilterGroup" styleClass="filter-chip"/>
-                    <ToggleButton fx:id="filterSettled" text="Paid / Cancelled"
-                                  toggleGroup="$statusFilterGroup" styleClass="filter-chip"/>
+                <HBox alignment="CENTER_LEFT" spacing="10" styleClass="filter-bar">
+                    <Label styleClass="filter-label" text="Trạng thái" />
+                    <ToggleButton fx:id="filterAll" selected="true" styleClass="filter-chip" text="Tất cả">
+                  <toggleGroup>
+                     <ToggleGroup fx:id="statusFilterGroup" />
+                  </toggleGroup></ToggleButton>
+                    <ToggleButton fx:id="filterOpen" styleClass="filter-chip" text="Open" toggleGroup="$statusFilterGroup" />
+                    <ToggleButton fx:id="filterRunning" styleClass="filter-chip" text="Running" toggleGroup="$statusFilterGroup" />
+                    <ToggleButton fx:id="filterFinished" styleClass="filter-chip" text="Finished" toggleGroup="$statusFilterGroup" />
+                    <ToggleButton fx:id="filterSettled" styleClass="filter-chip" text="Paid / Cancelled" toggleGroup="$statusFilterGroup" />
                 </HBox>
-
                 <StackPane>
-                    <FlowPane fx:id="auctionFlow" hgap="16" vgap="16" styleClass="auction-flow"/>
-                    <VBox fx:id="emptyState" alignment="CENTER" spacing="8" visible="false" managed="false"
-                          styleClass="empty-state">
-                        <Label fx:id="emptyTitle" text="Không có phiên phù hợp" styleClass="empty-title"/>
-                        <Label fx:id="emptySubtitle" text="Thử đổi bộ lọc hoặc từ khóa tìm kiếm."
-                               styleClass="empty-subtitle"/>
+                    <FlowPane fx:id="auctionFlow" hgap="16" styleClass="auction-flow" vgap="16" />
+                    <VBox fx:id="emptyState" alignment="CENTER" managed="false" spacing="8" styleClass="empty-state" visible="false">
+                        <Label fx:id="emptyTitle" styleClass="empty-title" text="Không có phiên phù hợp" />
+                        <Label fx:id="emptySubtitle" styleClass="empty-subtitle" text="Thử đổi bộ lọc hoặc từ khóa tìm kiếm." />
                     </VBox>
                 </StackPane>
+
             </VBox>
         </ScrollPane>
     </center>
+
 </BorderPane>

@@ -21,14 +21,15 @@ public class BidDaoImpl implements BidDao {
     @Override
     public void insert(BidTransaction bid) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(INSERT_SQL, Statement.RETURN_GENERATED_KEYS)) {
+             PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
             ps.setString(1, bid.getAuctionId());
             ps.setString(2, bid.getBidderId());
             ps.setDouble(3, bid.getBidAmount());
             ps.setString(4, bid.getBidTime().toString());
             ps.executeUpdate();
 
-            try (ResultSet keys = ps.getGeneratedKeys()) {
+            try (Statement st = conn.createStatement();
+                 ResultSet keys = st.executeQuery("SELECT last_insert_rowid()")) {
                 if (keys.next()) {
                     bid.setId(String.valueOf(keys.getLong(1)));
                 }

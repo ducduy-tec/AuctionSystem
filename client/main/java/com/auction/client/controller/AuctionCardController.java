@@ -2,6 +2,8 @@ package com.auction.client.controller;
 
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
+import com.auction.client.util.AuctionMapper;
+import com.auction.client.util.SceneNavigator;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
@@ -10,6 +12,8 @@ import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
+
+import java.io.IOException;
 
 public class AuctionCardController {
     private static final PseudoClass URGENT = PseudoClass.getPseudoClass("urgent");
@@ -22,6 +26,7 @@ public class AuctionCardController {
     @FXML private Label bidCountLabel;
     @FXML private Label countdownLabel;
     @FXML private Button enterRoomButton;
+    @FXML private Button payButton;
 
     private AuctionItem item;
 
@@ -42,13 +47,32 @@ public class AuctionCardController {
         countdownLabel.setText(item.formattedRemaining());
         countdownLabel.pseudoClassStateChanged(
                 URGENT,
-                item.getStatus() == AuctionStatus.RUNNING && item.getRemainingSeconds() <= 3600);
-        enterRoomButton.setDisable(!item.canEnterRoom());
+                (item.getStatus() == AuctionStatus.RUNNING && item.getRemainingSeconds() <= 3600)
+                        || item.getStatus() == AuctionStatus.FINISHED);
+        enterRoomButton.setDisable(false);
+        boolean showPay = item.getStatus() == AuctionStatus.FINISHED && item.isCurrentUserLeader();
+        payButton.setVisible(showPay);
+        payButton.setManaged(showPay);
     }
 
     @FXML
-    private void handleEnterRoom() {
-        // Phòng đấu giá sẽ được nối sau
+    private void handlePay() {
+        if (AuctionMapper.completePayment(item)) {
+            refresh();
+            SceneNavigator.showInfo("Thanh toán", "Thanh toán thành công!");
+        }
+    }
+
+    @FXML
+    private void handleOpenDetail() throws IOException {
+        if (item == null || enterRoomButton.getScene() == null) {
+            return;
+        }
+        AuctionDetailController detail = SceneNavigator.open(
+                enterRoomButton,
+                "/com/auction/client/fxml/AuctionDetail.fxml",
+                "Auction System — " + item.getName());
+        detail.show(item);
     }
 
 }

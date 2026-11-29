@@ -31,6 +31,19 @@
                 <Label styleClass="field-label" text="Xác nhận mật khẩu" />
                 <PasswordField fx:id="confirmPasswordField" promptText="Nhập lại mật khẩu" styleClass="dark-field" />
             </VBox>
+            <VBox spacing="8">
+                <Label styleClass="field-label" text="Vai trò" />
+                <HBox spacing="10">
+                    <ToggleButton fx:id="bidderToggle" text="🧑 Người mua (Bidder)"
+                                  maxWidth="Infinity" styleClass="role-toggle"
+                                  onAction="#handleBidderToggle"
+                                  HBox.hgrow="ALWAYS" />
+                    <ToggleButton fx:id="sellerToggle" text="🏪 Người bán (Seller)"
+                                  maxWidth="Infinity" styleClass="role-toggle"
+                                  onAction="#handleSellerToggle"
+                                  HBox.hgrow="ALWAYS" />
+                </HBox>
+            </VBox>
 
             <Label fx:id="errorLabel" managed="false" styleClass="error-label" visible="false" wrapText="true" />
 

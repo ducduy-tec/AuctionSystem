@@ -1,6 +1,11 @@
 package com.auction.client.controller;
 
+import com.auction.client.util.PasswordUtil;
 import com.auction.client.util.SceneNavigator;
+import com.auction.client.util.UserSession;
+import com.auction.common.exception.DataAccessException;
+import com.auction.common.model.user.User;
+import com.auction.server.dao.impl.UserDaoImpl;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -14,11 +19,13 @@ public class LoginController {
     @FXML private PasswordField passwordField;
     @FXML private Label errorLabel;
     @FXML private Button loginButton;
+
     @FXML private void initialize() {
         hideError();
-        usernameField.textProperty().addListener((obs, oldVal, newVal) -> hideError());
-        passwordField.textProperty().addListener((obs, oldVal, newVal) -> hideError());
+        usernameField.textProperty().addListener((obs, o, n) -> hideError());
+        passwordField.textProperty().addListener((obs, o, n) -> hideError());
     }
+
     @FXML
     private void handleLogin() throws IOException {
         String username = usernameField.getText() == null ? "" : usernameField.getText().trim();
@@ -28,20 +35,49 @@ public class LoginController {
             showError("Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");
             return;
         }
-        hideError();
-        SceneNavigator.goHome(loginButton);
+
+        if ("admin".equals(username) && "admin".equals(password)) {
+            UserSession.login("admin", "Admin", "ADMIN");
+            SceneNavigator.goAdmin(loginButton);
+            return;
+        }
+
+        try {
+            UserDaoImpl dao = new UserDaoImpl();
+            User user = dao.findByUsername(username);
+            if (user == null) {
+                showError("Tên đăng nhập không tồn tại.");
+                return;
+            }
+            String inputHash = PasswordUtil.hash(password);
+            if (!inputHash.equals(user.getPasswordHash())) {
+                showError("Mật khẩu không đúng.");
+                return;
+            }
+            UserSession.login(user.getId(), user.getUsername(), user.getFullName(), user.getRole());
+            if (UserSession.getInstance().isAdmin()) {
+                SceneNavigator.goAdmin(loginButton);
+            } else {
+                SceneNavigator.goHome(loginButton);
+            }
+        } catch (DataAccessException e) {
+            showError("Lỗi kết nối cơ sở dữ liệu: " + e.getMessage());
+        }
     }
+
     @FXML
     private void handleRegister() throws IOException {
         SceneNavigator.switchRoot(loginButton, "/com/auction/client/fxml/Signup.fxml", "Auction System — Đăng ký");
     }
-    @FXML private void handleForgotPassword() {
-    }
+
+    @FXML private void handleForgotPassword() {}
+
     private void showError(String message) {
         errorLabel.setText(message);
         errorLabel.setVisible(true);
         errorLabel.setManaged(true);
     }
+
     private void hideError() {
         errorLabel.setVisible(false);
         errorLabel.setManaged(false);

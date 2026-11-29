@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+<?import javafx.scene.shape.*?>
+
+<BorderPane prefHeight="720" prefWidth="1100" styleClass="detail-root" stylesheets="@../css/auction-detail.css" xmlns="http://javafx.com/javafx/17.0.12" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.auction.client.controller.AuctionDetailController">
+    <top>
+        <HBox alignment="CENTER_LEFT" spacing="12" styleClass="detail-topbar">
+            <Button onAction="#handleBack" styleClass="back-button" text="← Quay lại" />
+            <Label fx:id="itemNameTopLabel" maxWidth="Infinity" styleClass="topbar-title" HBox.hgrow="ALWAYS" />
+            <Label fx:id="statusBadge" styleClass="status-badge" />
+        </HBox>
+    </top>
+
+    <center>
+        <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="detail-scroll">
+            <HBox alignment="TOP_LEFT" spacing="32" styleClass="detail-body">
+                <VBox maxWidth="420" minWidth="380" spacing="20" styleClass="detail-left">
+                    <StackPane minHeight="260" prefHeight="260" styleClass="detail-image-wrap">
+                        <Rectangle fx:id="placeholderRect" arcHeight="20" arcWidth="20" height="260" width="400" />
+                        <Label fx:id="placeholderInitial" styleClass="placeholder-initial" />
+                    </StackPane>
+                    <VBox spacing="0" styleClass="info-card">
+                        <Label styleClass="section-heading" text="THÔNG TIN SẢN PHẨM" />
+
+                        <HBox styleClass="info-row">
+                            <Label minWidth="140" styleClass="info-key" text="Danh mục" />
+                            <Label fx:id="categoryLabel" styleClass="info-value" HBox.hgrow="ALWAYS" />
+                        </HBox>
+                        <HBox styleClass="info-row">
+                            <Label minWidth="140" styleClass="info-key" text="Giá khởi điểm" />
+                            <Label fx:id="startingPriceLabel" styleClass="info-value" HBox.hgrow="ALWAYS" />
+                        </HBox>
+                        <HBox styleClass="info-row">
+                            <Label minWidth="140" styleClass="info-key" text="Số lượt trả" />
+                            <Label fx:id="bidCountLabel" styleClass="info-value" HBox.hgrow="ALWAYS" />
+                        </HBox>
+                        <HBox styleClass="info-row info-row-last">
+                            <Label minWidth="140" styleClass="info-key" text="Thời gian còn lại" />
+                            <Label fx:id="remainingLabel" styleClass="info-value" HBox.hgrow="ALWAYS" />
+                        </HBox>
+                    </VBox>
+                </VBox>
+                <VBox spacing="24" styleClass="detail-right" HBox.hgrow="ALWAYS">
+                    <Label fx:id="itemNameLabel" styleClass="item-title" wrapText="true" />
+                    <VBox spacing="16" styleClass="price-card">
+                        <VBox spacing="4">
+                            <Label styleClass="price-card-heading" text="GIÁ HIỆN TẠI" />
+                            <Label fx:id="currentPriceLabel" styleClass="current-price" />
+                        </VBox>
+
+                        <Separator styleClass="card-sep" />
+                        <VBox spacing="8">
+                            <Label styleClass="price-card-heading" text="NGƯỜI DẪN ĐẦU" />
+                            <HBox alignment="CENTER_LEFT" spacing="12">
+                                <StackPane />
+                                <VBox spacing="2">
+                                    <Label fx:id="leaderNameLabel" styleClass="leader-name" />
+                                    <Label fx:id="leaderPriceLabel" styleClass="leader-bid" />
+                                </VBox>
+                            </HBox>
+                        </VBox>
+                    </VBox>
+                    <Button fx:id="enterRoomButton" maxWidth="Infinity" onAction="#handleEnterRoom" styleClass="enter-room-button" text="Vào phòng đấu giá →" />
+                    <Button fx:id="payButton" managed="false" maxWidth="Infinity" onAction="#handlePay" styleClass="pay-button" text="Thanh toán ngay" visible="false" />
+
+                </VBox>
+            </HBox>
+        </ScrollPane>
+    </center>
+
+</BorderPane>

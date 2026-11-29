@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<?import javafx.scene.control.*?>
+<?import javafx.scene.layout.*?>
+
+<BorderPane prefHeight="760" prefWidth="1200" styleClass="admin-root" stylesheets="@../css/admin.css" xmlns="http://javafx.com/javafx/17.0.12" xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.auction.client.controller.AdminController">
+    <top>
+        <HBox alignment="CENTER_LEFT" spacing="14" styleClass="admin-topbar">
+            <Label styleClass="brand-title" text="AUCTION" />
+            <Label styleClass="admin-badge" text="Admin Panel" />
+            <Region HBox.hgrow="ALWAYS" />
+            <VBox alignment="CENTER_RIGHT" spacing="2" styleClass="session-info">
+                <Label fx:id="adminNameLabel" styleClass="session-name" />
+                <Label styleClass="session-role" text="ADMIN" />
+            </VBox>
+        </HBox>
+    </top>
+    <left>
+        <VBox spacing="6" styleClass="admin-sidebar">
+            <Label styleClass="sidebar-caption" text="QUẢN LÝ" />
+            <Button fx:id="navAuctions" onAction="#handleNavAuctions" styleClass="nav-item, nav-item-active" text="Phiên đấu giá" />
+            <Region VBox.vgrow="ALWAYS" />
+            <Button onAction="#handleLogout" styleClass="nav-item, logout-button" text="Đăng xuất" />
+        </VBox>
+    </left>
+    <center>
+        <VBox spacing="0" styleClass="admin-content">
+            <VBox spacing="12" styleClass="content-header">
+                <HBox alignment="CENTER_LEFT" spacing="0">
+                    <VBox spacing="4" HBox.hgrow="ALWAYS">
+                        <Label styleClass="page-title" text="Quản lý phiên đấu giá" />
+                        <Label fx:id="totalLabel" styleClass="page-subtitle" />
+                    </VBox>
+                </HBox>
+                <HBox alignment="CENTER_LEFT" spacing="8">
+                    <Label styleClass="filter-label" text="Lọc:" />
+                    <ToggleButton fx:id="chipAll" onAction="#handleFilter" selected="true" styleClass="admin-chip" text="Tất cả" />
+                    <ToggleButton fx:id="chipOpen" onAction="#handleFilter" styleClass="admin-chip" text="Open" />
+                    <ToggleButton fx:id="chipRunning" onAction="#handleFilter" styleClass="admin-chip" text="Running" />
+                    <ToggleButton fx:id="chipFinished" onAction="#handleFilter" styleClass="admin-chip" text="Finished" />
+                    <ToggleButton fx:id="chipCancelled" onAction="#handleFilter" styleClass="admin-chip" text="Cancelled" />
+                </HBox>
+            </VBox>
+            <HBox styleClass="table-header">
+                <Label minWidth="260" styleClass="th" text="Tên phiên / Sản phẩm" HBox.hgrow="ALWAYS" />
+                <Label minWidth="110" styleClass="th" text="Danh mục" />
+                <Label minWidth="130" styleClass="th" text="Giá hiện tại" />
+                <Label minWidth="80" styleClass="th" text="Lượt trả" />
+                <Label minWidth="100" styleClass="th" text="Trạng thái" />
+                <Label minWidth="230" styleClass="th" text="Thao tác" />
+            </HBox>
+            <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="table-scroll" VBox.vgrow="ALWAYS">
+                <VBox fx:id="auctionRows" styleClass="table-body" />
+            </ScrollPane>
+            <StackPane fx:id="emptyPane" managed="false" styleClass="empty-pane" visible="false" VBox.vgrow="ALWAYS">
+                <Label styleClass="empty-label" text="Không có phiên nào phù hợp." />
+            </StackPane>
+
+        </VBox>
+    </center>
+    <fx:define>
+    </fx:define>
+
+</BorderPane>

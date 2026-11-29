@@ -1,0 +1,200 @@
+.room-root {
+    -fx-background-color: #0b0d10;
+    -fx-font-family: "Segoe UI", "SF Pro Display", system-ui, sans-serif;
+}
+
+.room-topbar {
+    -fx-background-color: #14171c;
+    -fx-border-color: transparent transparent #2a2e36 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.room-title {
+    -fx-text-fill: #f2f4f7;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.room-status {
+    -fx-text-fill: #4fb572;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-background-color: #122218;
+    -fx-background-radius: 999;
+    -fx-border-color: #1f5c38;
+    -fx-border-radius: 999;
+    -fx-padding: 6 12;
+}
+
+.room-clock {
+    -fx-text-fill: #f2f4f7;
+    -fx-font-size: 18px;
+    -fx-font-weight: bold;
+}
+
+.exit-button {
+    -fx-background-color: transparent;
+    -fx-border-color: #5c2a2a;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-text-fill: #e08a8a;
+    -fx-padding: 8 14;
+    -fx-cursor: hand;
+}
+
+.exit-button:hover {
+    -fx-background-color: #2a1b1b;
+}
+
+.price-chart {
+    -fx-background-color: #0b0d10;
+    -fx-padding: 8 12;
+}
+
+.price-chart .chart-plot-background {
+    -fx-background-color: #121418;
+}
+
+.price-chart .chart-title {
+    -fx-text-fill: #c5cad3;
+}
+
+.price-chart .axis-label,
+.price-chart .axis {
+    -fx-tick-label-fill: #8b919a;
+}
+
+.price-chart .chart-legend {
+    -fx-background-color: transparent;
+}
+
+.price-chart .chart-legend-item {
+    -fx-text-fill: #c5cad3;
+}
+
+.price-chart .chart-series-line {
+    -fx-stroke: #3d9a5f;
+    -fx-stroke-width: 2;
+}
+
+.price-chart .chart-line-symbol {
+    -fx-background-color: #4fb572, #0b0d10;
+}
+
+.side-panel {
+    -fx-background-color: #12151a;
+    -fx-border-color: #2a2e36 transparent transparent transparent;
+    -fx-padding: 8 16 16 16;
+}
+
+.section-label {
+    -fx-text-fill: #8b919a;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.leader-name {
+    -fx-text-fill: #f2f4f7;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.leader-price {
+    -fx-text-fill: #4fb572;
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+}
+
+.history-list {
+    -fx-background-color: #121418;
+    -fx-border-color: #2a2e36;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+}
+
+.history-list .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: #c5cad3;
+    -fx-padding: 8 10;
+}
+
+.history-list .list-cell:filled:selected,
+.history-list .list-cell:filled:hover {
+    -fx-background-color: #1a3324;
+    -fx-text-fill: #f2f4f7;
+}
+
+.bid-bar {
+    -fx-background-color: #14171c;
+    -fx-border-color: #2a2e36 transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.step-button {
+    -fx-background-color: #171b21;
+    -fx-text-fill: #c5cad3;
+    -fx-background-radius: 10;
+    -fx-border-color: #2a2e36;
+    -fx-border-radius: 10;
+    -fx-padding: 10 14;
+    -fx-cursor: hand;
+}
+
+.step-button:hover {
+    -fx-border-color: #3d9a5f;
+    -fx-text-fill: #f2f4f7;
+}
+
+.bid-field {
+    -fx-background-color: #121418;
+    -fx-background-radius: 10;
+    -fx-border-color: #343a44;
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-text-fill: #f2f4f7;
+    -fx-prompt-text-fill: #6d7480;
+    -fx-padding: 10 14;
+    -fx-pref-width: 220;
+}
+
+.bid-field:focused {
+    -fx-border-color: #3d9a5f;
+}
+
+.place-bid-button {
+    -fx-background-color: #2f7d4e;
+    -fx-background-radius: 10;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+    -fx-padding: 10 18;
+    -fx-cursor: hand;
+}
+
+.place-bid-button:hover {
+    -fx-background-color: #36915b;
+}
+
+.place-bid-button:disabled {
+    -fx-background-color: #2a2e36;
+    -fx-text-fill: #8b919a;
+    -fx-opacity: 1;
+}
+
+.pay-button {
+    -fx-background-color: #d97706;
+    -fx-background-radius: 10;
+    -fx-text-fill: #ffffff;
+    -fx-font-weight: bold;
+    -fx-padding: 10 18;
+    -fx-cursor: hand;
+}
+
+.pay-button:hover {
+    -fx-background-color: #e68a19;
+}
+
+.message-label {
+    -fx-text-fill: #e08a8a;
+    -fx-font-size: 12px;
+    -fx-alignment: center;
+}

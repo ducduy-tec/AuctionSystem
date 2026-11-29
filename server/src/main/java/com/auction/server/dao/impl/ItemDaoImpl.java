@@ -28,7 +28,7 @@ public class ItemDaoImpl implements ItemDao {
     @Override
     public void insert(Item item) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(INSERT_SQL, Statement.RETURN_GENERATED_KEYS)) {
+             PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
             ps.setString(1, item.getSellerId());
             ps.setString(2, item.getCategory());
             ps.setString(3, item.getTitle());
@@ -37,7 +37,8 @@ public class ItemDaoImpl implements ItemDao {
             ps.setString(6, toExtraInfo(item));
             ps.executeUpdate();
 
-            try (ResultSet keys = ps.getGeneratedKeys()) {
+            try (Statement st = conn.createStatement();
+                 ResultSet keys = st.executeQuery("SELECT last_insert_rowid()")) {
                 if (keys.next()) {
                     item.setId(String.valueOf(keys.getLong(1)));
                 }
@@ -133,7 +134,6 @@ public class ItemDaoImpl implements ItemDao {
         };
     }
 
-    /** Map một hàng ResultSet thành đúng subclass Item. */
     private Item mapRow(ResultSet rs) throws SQLException {
         String id          = String.valueOf(rs.getLong("id"));
         String sellerId    = String.valueOf(rs.getLong("seller_id"));
