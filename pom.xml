@@ -87,6 +87,7 @@
 
     <build>
         <sourceDirectory>${project.basedir}/client/main/java</sourceDirectory>
+        <testSourceDirectory>${project.basedir}/server/src/test/java</testSourceDirectory>
         <resources>
             <resource>
                 <directory>${project.basedir}/client/main/resources</directory>
@@ -96,6 +97,11 @@
             </resource>
         </resources>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.2</version>
+            </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>build-helper-maven-plugin</artifactId>
