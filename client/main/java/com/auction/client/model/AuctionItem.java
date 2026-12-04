@@ -71,6 +71,10 @@ public class AuctionItem {
         return status;
     }
 
+    public void setRemainingSeconds(long remainingSeconds) {
+        this.remainingSeconds = Math.max(0, remainingSeconds);
+    }
+
     public void setStatus(AuctionStatus status) {
         this.status = status;
     }
@@ -104,10 +108,6 @@ public class AuctionItem {
                 status = AuctionStatus.CANCELLED;
             }
         }
-    }
-
-    public boolean canEnterRoom() {
-        return status == AuctionStatus.OPEN || status == AuctionStatus.RUNNING;
     }
 
     public boolean isCurrentUserLeader() {

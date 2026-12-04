@@ -189,7 +189,7 @@ public class HomeController {
     private void showWonProducts() {
         currentSection = "won";
         contentTitle.setText("Sản phẩm đã thắng");
-        contentSubtitle.setText("Các phiên đã kết thúc (Finished, Paid, Cancelled) mà bạn là người dẫn đầu.");
+        contentSubtitle.setText("Các phiên đã kết thúc mà bạn là người dẫn đầu.");
         setActiveNav(wonProductsNav);
         applyFilters();
     }
@@ -293,8 +293,8 @@ public class HomeController {
                 AuctionStatus before = item.getStatus();
                 item.tick();
                 if (item.getStatus() != before) {
-                    AuctionMapper.updateStatusInDb(item.getId(), item.getStatus());
-                    statusChanged = true;
+                    AuctionMapper.reconcileWithDb(item);
+                    statusChanged = item.getStatus() != before || statusChanged;
                 }
             }
             if (statusChanged && isFilterableSection()) {

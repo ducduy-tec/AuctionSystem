@@ -92,7 +92,7 @@ public class AuctionDetailController {
             AuctionStatus before = item.getStatus();
             item.tick();
             if (item.getStatus() != before) {
-                AuctionMapper.updateStatusInDb(item.getId(), item.getStatus());
+                AuctionMapper.reconcileWithDb(item);
             }
             refreshDynamicState();
             if (item.getStatus() == AuctionStatus.PAID || item.getStatus() == AuctionStatus.CANCELLED) {
