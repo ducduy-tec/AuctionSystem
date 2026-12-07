@@ -1,9 +1,9 @@
 package com.auction.common.protocol.dto;
 
 public class BidDTO {
-    public int id;
-    public int auctionId;
-    public int bidderId;
+    public String id;
+    public String auctionId;
+    public String bidderId;
     public String bidderName;
     public long amount;
     public long timestamp;     // Epoch milliseconds (UTC)
