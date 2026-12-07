@@ -11,6 +11,7 @@ import java.util.Map;
 
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
+import com.auction.client.util.AntiSniping;
 import com.auction.client.util.AuctionMapper;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
@@ -69,6 +70,7 @@ public class AuctionRoomController {
     private int loadedBidCount = 0;
     private Timeline clockTimeline;
     private Timeline syncTimeline;
+    private boolean antiSnipeNotice = false;
 
     @FXML
     private void initialize() {
@@ -282,7 +284,13 @@ public class AuctionRoomController {
         try {
             Auction fresh = auctionDao.findById(currentAuction.getId());
             if (fresh == null) return;
+            LocalDateTime oldEnd = currentAuction.getEndTime();
             currentAuction = fresh;
+            if (roomStatus == AuctionStatus.RUNNING
+                    && AntiSniping.wasExtended(oldEnd, fresh.getEndTime())) {
+                targetTime = fresh.getEndTime();
+                showMessage("phiên được gia hạn thêm 30 giây.");
+            }
 
             AuctionStatus freshStatus = AuctionMapper.resolveStatus(fresh);
             if (freshStatus != roomStatus) {
@@ -399,13 +407,23 @@ public class AuctionRoomController {
                 return;
             }
             try {
+                Auction fresh = auctionDao.findById(currentAuction.getId());
+                if (fresh != null) {
+                    currentAuction.setEndTime(fresh.getEndTime());
+                }
+
                 BidTransaction bid = new BidTransaction(null, currentAuction.getId(), bidderId, amount);
                 bidDao.insert(bid);
 
+                boolean extended = AntiSniping.apply(currentAuction, bid.getBidTime());
                 currentAuction.setCurrentPrice(amount);
                 currentAuction.setCurrentWinnerId(bidderId);
                 currentAuction.setStatus(com.auction.common.model.AuctionStatus.RUNNING);
                 auctionDao.update(currentAuction);
+                if (extended) {
+                    targetTime = currentAuction.getEndTime();
+                    antiSnipeNotice = true;
+                }
 
                 userNameCache.put(bidderId, bidderName);
                 if (currentItem != null) {
@@ -416,6 +434,11 @@ public class AuctionRoomController {
                 hideMessage();
                 onNewBid(bidderName, amount, bid.getBidTime());
                 bidField.clear();
+                if (antiSnipeNotice) {
+                    antiSnipeNotice = false;
+                    showMessage(AntiSniping.MESSAGE);
+                    updateClockText();
+                }
             } catch (DataAccessException e) {
                 showMessage("Lỗi lưu lượt đặt giá: " + e.getMessage());
             }
@@ -515,6 +538,18 @@ public class AuctionRoomController {
     }
 
     private void endAuction() {
+        if (currentAuction != null) {
+            try {
+                Auction fresh = auctionDao.findById(currentAuction.getId());
+                if (fresh != null && fresh.getEndTime() != null
+                        && fresh.getEndTime().isAfter(LocalDateTime.now())) {
+                    currentAuction = fresh;
+                    targetTime = fresh.getEndTime();
+                    showMessage(AntiSniping.MESSAGE);
+                    return;
+                }
+            } catch (DataAccessException ignored) {}
+        }
         roomStatus = AuctionStatus.FINISHED;
         statusLabel.setText(AuctionStatus.FINISHED.getLabel());
         setBidControlsDisabled(true);
@@ -552,10 +587,6 @@ public class AuctionRoomController {
         }
         updatePayButtonVisibility();
         showMessage("Quá 5 phút chưa thanh toán — phiên đã bị hủy.");
-    }
-
-    public void close() {
-        stopTimelines();
     }
 
     private void stopTimelines() {
