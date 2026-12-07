@@ -12,4 +12,5 @@ public interface BidDao {
     List<BidTransaction> findByAuctionId(String auctionId) throws DataAccessException;
 
     List<BidTransaction> findByBidderId(String bidderId) throws DataAccessException;
+    int countByAuctionId(String auctionId) throws DataAccessException;
 }

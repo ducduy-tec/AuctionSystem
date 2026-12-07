@@ -20,8 +20,16 @@ public class BidDaoImpl implements BidDao {
 
     @Override
     public void insert(BidTransaction bid) throws DataAccessException {
-        try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
+            insert(conn, bid);
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Không thể ghi lượt đặt giá cho phiên id = " + bid.getAuctionId(), e);
+        }
+    }
+
+    static void insert(Connection conn, BidTransaction bid) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
             ps.setString(1, bid.getAuctionId());
             ps.setString(2, bid.getBidderId());
             ps.setDouble(3, bid.getBidAmount());
@@ -34,9 +42,6 @@ public class BidDaoImpl implements BidDao {
                     bid.setId(String.valueOf(keys.getLong(1)));
                 }
             }
-        } catch (SQLException e) {
-            throw new DataAccessException(
-                    "Không thể ghi lượt đặt giá cho phiên id = " + bid.getAuctionId(), e);
         }
     }
 
@@ -44,6 +49,20 @@ public class BidDaoImpl implements BidDao {
     public List<BidTransaction> findByAuctionId(String auctionId) throws DataAccessException {
         return query(SELECT_BY_AUCTION_SQL, auctionId,
                 "Không thể lấy lịch sử đặt giá của phiên id = " + auctionId);
+    }
+
+    @Override
+    public int countByAuctionId(String auctionId) {
+        String sql = "SELECT COUNT(*) FROM bids WHERE auction_id = ?";
+        try (Connection conn = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, auctionId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.getInt(1);
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể đếm lượt đặt giá cho phiên id = " + auctionId, e);
+        }
     }
 
     @Override

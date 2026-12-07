@@ -4,7 +4,8 @@ public class AuctionDTO {
     public String id;
     public ItemDTO item;
     public String status;      // "OPEN" | "RUNNING" | "FINISHED" | "CANCELED" | "PAID"
-    public long currentPrice;
+    public double currentPrice;
+    public double stepPrice;
     public String leaderId;
     public String leaderName;
     public long startTime;     // Epoch milliseconds (UTC)

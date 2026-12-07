@@ -3,6 +3,7 @@ package com.auction.server.dao;
 import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
+import com.auction.common.model.BidTransaction;
 
 import java.util.List;
 
@@ -17,6 +18,7 @@ public interface AuctionDao {
     List<Auction> findByStatus(AuctionStatus status) throws DataAccessException;
 
     void update(Auction auction) throws DataAccessException;
+    void recordBid(Auction current, BidTransaction bid) throws DataAccessException;
 
     void delete(String id) throws DataAccessException;
 }

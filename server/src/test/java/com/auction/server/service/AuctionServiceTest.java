@@ -3,6 +3,7 @@ package com.auction.server.service;
 import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
+import com.auction.common.model.BidTransaction;
 import com.auction.common.model.item.Art;
 import com.auction.common.model.item.Item;
 import com.auction.server.dao.AuctionDao;
@@ -119,6 +120,10 @@ class AuctionServiceTest {
             return auctions.values().stream().filter(a -> a.getStatus() == status).toList();
         }
         @Override public void update(Auction auction) { auctions.put(auction.getId(), auction); }
+        @Override public void recordBid(Auction auction, BidTransaction bid) {
+            auction.setCurrentPrice(bid.getBidAmount());
+            auction.setCurrentWinnerId(bid.getBidderId());
+        }
         @Override public void delete(String id) { auctions.remove(id); }
     }
 

@@ -8,14 +8,11 @@ import com.auction.common.model.AuctionStatus;
 import com.auction.common.model.BidTransaction;
 import com.auction.common.model.item.Item;
 import com.auction.server.dao.AuctionDao;
-import com.auction.server.dao.BidDao;
 import com.auction.server.dao.ItemDao;
 import com.auction.server.dao.impl.AuctionDaoImpl;
-import com.auction.server.dao.impl.BidDaoImpl;
 import com.auction.server.dao.impl.ItemDaoImpl;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 public class AuctionService {
 
@@ -75,6 +72,9 @@ public class AuctionService {
     }
 
     public synchronized BidTransaction placeBid(String auctionId, String bidderId, double amount) throws DataAccessException {
+        if (!Double.isFinite(amount) || amount <= 0) {
+            throw new InvalidBidException("Giá đặt phải là số hữu hạn lớn hơn 0.");
+        }
         Auction auction = getAuctionOrThrow(auctionId);
         if (auction.getStatus() != AuctionStatus.RUNNING) {
             throw new AuctionClosedException("Phiên đấu giá không ở trạng thái RUNNING!");
@@ -87,6 +87,9 @@ public class AuctionService {
         if (bidderId.equals(auction.getSellerId())) {
             throw new InvalidBidException("Người bán không thể tự đặt giá cho sản phẩm của mình!");
         }
+        if (auction.getCurrentWinnerId() != null && amount <= auction.getCurrentPrice()) {
+            throw new InvalidBidException("Giá đặt phải cao hơn giá hiện tại.");
+        }
         double minBid = (auction.getCurrentWinnerId() == null)
                 ? auction.getCurrentPrice()
                 : auction.getCurrentPrice() + auction.getStepPrice();
@@ -94,13 +97,8 @@ public class AuctionService {
             throw new InvalidBidException("Giá đặt phải từ " + (long) minBid + " VND trở lên!");
         }
 
-        auction.setCurrentPrice(amount);
-        auction.setCurrentWinnerId(bidderId);
-        auctionDao.update(auction);
-
-        BidDao bidDao = new BidDaoImpl();
-        BidTransaction bid = new BidTransaction(UUID.randomUUID().toString(), auctionId, bidderId, amount);
-        bidDao.insert(bid);
+        BidTransaction bid = new BidTransaction(null, auction.getId(), bidderId, amount);
+        auctionDao.recordBid(auction, bid);
         return bid;
     }
 

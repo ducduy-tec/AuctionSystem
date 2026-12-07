@@ -7,7 +7,7 @@ public class ItemDTO {
     public String type;        // "ELECTRONICS" | "ART" | "VEHICLE"
     public String name;
     public String description;
-    public long startingPrice;
+    public double startingPrice;
     public String sellerId;
     public Map<String, Object> attributes;
 }

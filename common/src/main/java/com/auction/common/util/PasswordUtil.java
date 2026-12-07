@@ -1,4 +1,4 @@
-package com.auction.client.util;
+package com.auction.common.util;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;

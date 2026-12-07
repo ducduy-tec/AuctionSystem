@@ -1,10 +1,10 @@
 package com.auction.client.controller;
 
-import com.auction.client.util.PasswordUtil;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
 import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.user.User;
+import com.auction.common.util.PasswordUtil;
 import com.auction.server.dao.impl.UserDaoImpl;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;

@@ -1,6 +1,6 @@
 package com.auction.client.controller;
 
-import com.auction.client.util.PasswordUtil;
+import com.auction.common.util.PasswordUtil;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
 import com.auction.common.exception.DataAccessException;

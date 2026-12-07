@@ -1,0 +1,271 @@
+package com.auction.server.websocket;
+
+import com.auction.common.exception.AuctionClosedException;
+import com.auction.common.exception.AuthenticationException;
+import com.auction.common.exception.InvalidBidException;
+import com.auction.common.model.Auction;
+import com.auction.common.model.BidTransaction;
+import com.auction.common.model.user.Bidder;
+import com.auction.common.model.user.User;
+import com.auction.common.protocol.Action;
+import com.auction.common.protocol.ErrorCode;
+import com.auction.common.protocol.ErrorInfo;
+import com.auction.common.protocol.EventType;
+import com.auction.common.protocol.Message;
+import com.auction.common.protocol.dto.BidDTO;
+import com.auction.common.protocol.dto.UserDTO;
+import com.auction.common.util.PasswordUtil;
+import com.auction.server.dao.UserDao;
+import com.auction.server.dao.impl.UserDaoImpl;
+import com.auction.server.service.AuctionService;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.Strictness;
+import org.java_websocket.WebSocket;
+import org.java_websocket.drafts.Draft_6455;
+import org.java_websocket.exceptions.WebsocketNotConnectedException;
+import org.java_websocket.framing.CloseFrame;
+import org.java_websocket.handshake.ClientHandshake;
+import org.java_websocket.protocols.Protocol;
+import org.java_websocket.server.WebSocketServer;
+
+import java.net.InetSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+public final class AuctionWebSocketServer extends WebSocketServer {
+    private static final System.Logger LOGGER = System.getLogger(AuctionWebSocketServer.class.getName());
+    private static final int MAX_MESSAGE_BYTES = 64 * 1024;
+
+    private final Gson gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
+    private final AuctionService auctionService = new AuctionService();
+    private final UserDao userDao = new UserDaoImpl();
+    private final AuctionPayloadMapper mapper = new AuctionPayloadMapper(userDao);
+
+    public AuctionWebSocketServer(InetSocketAddress address) {
+        super(address, List.of(new Draft_6455(List.of(), List.of(new Protocol("")), MAX_MESSAGE_BYTES)));
+    }
+
+    public static void main(String[] args) {
+        int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
+        AuctionWebSocketServer server = new AuctionWebSocketServer(new InetSocketAddress("127.0.0.1", port));
+        server.start();
+    }
+
+    @Override
+    public void onStart() {
+        LOGGER.log(System.Logger.Level.INFO, "WebSocket đang lắng nghe tại {0}:{1}",
+                getAddress().getHostString(), Integer.toString(getPort()));
+    }
+
+    @Override
+    public void onOpen(WebSocket connection, ClientHandshake handshake) {
+        connection.setAttachment(new Session());
+    }
+
+    @Override
+    public void onClose(WebSocket connection, int code, String reason, boolean remote) {
+        connection.setAttachment(null);
+    }
+
+    @Override
+    public void onError(WebSocket connection, Exception error) {
+        LOGGER.log(System.Logger.Level.WARNING, "Lỗi kết nối WebSocket", error);
+    }
+
+    @Override
+    public void onMessage(WebSocket connection, ByteBuffer data) {
+        connection.close(CloseFrame.REFUSE, "Expected a JSON text message");
+    }
+
+    // Gửi dữ liệu ban đầu của phiên và các sự kiện theo đúng thứ tự xử lý yêu cầu.
+    @Override
+    public synchronized void onMessage(WebSocket connection, String text) {
+        Session session = connection.getAttachment();
+        if (session == null) {
+            return;
+        }
+        if (text.length() > MAX_MESSAGE_BYTES || text.getBytes(StandardCharsets.UTF_8).length > MAX_MESSAGE_BYTES) {
+            connection.close(CloseFrame.TOOBIG, "Message too large");
+            return;
+        }
+
+        Message response = new Message();
+        response.kind = "RESPONSE";
+        try {
+            JsonObject json = gson.fromJson(text, JsonObject.class);
+            if (json == null) {
+                throw new IllegalArgumentException("Yêu cầu phải là một đối tượng JSON.");
+            }
+            response.id = requireString(json, "id");
+            Message request = gson.fromJson(json, Message.class);
+            response.action = request.action;
+            if (!"REQUEST".equals(request.kind) || request.action == null) {
+                throw new IllegalArgumentException("Yêu cầu cần kind là REQUEST và action hợp lệ.");
+            }
+
+            response.payload = handle(session, request);
+            response.status = "OK";
+        } catch (JsonParseException e) {
+            setError(response, ErrorCode.VALIDATION_ERROR, "Yêu cầu JSON không hợp lệ.");
+        } catch (IllegalArgumentException e) {
+            setError(response, ErrorCode.VALIDATION_ERROR, e.getMessage());
+        } catch (AuthenticationException e) {
+            setError(response, ErrorCode.AUTHENTICATION_FAILED, e.getMessage());
+        } catch (InvalidBidException e) {
+            setError(response, ErrorCode.INVALID_BID, e.getMessage());
+        } catch (AuctionClosedException e) {
+            setError(response, ErrorCode.AUCTION_CLOSED, e.getMessage());
+        } catch (RequestException e) {
+            setError(response, e.code, e.getMessage());
+        } catch (RuntimeException e) {
+            LOGGER.log(System.Logger.Level.ERROR, "Không thể xử lý yêu cầu WebSocket", e);
+            setError(response, ErrorCode.SERVER_ERROR, "Máy chủ không thể xử lý yêu cầu.");
+        }
+        send(connection, gson.toJson(response));
+        if (response.action == Action.PLACE_BID && "OK".equals(response.status)) {
+            broadcastBid(response.payload);
+        }
+    }
+
+    private JsonElement handle(Session session, Message request) {
+        return switch (request.action) {
+            case PING -> new JsonObject();
+            case LOGIN -> gson.toJsonTree(login(session, requireObject(request.payload)));
+            case LOGOUT -> {
+                session.bidder = null;
+                yield new JsonObject();
+            }
+            case LIST_AUCTIONS -> gson.toJsonTree(auctionService.getAllAuctions().stream()
+                    .map(mapper::toDto).toList());
+            case GET_AUCTION -> gson.toJsonTree(mapper.toDto(findAuction(auctionId(request.payload))));
+            case SUBSCRIBE -> {
+                Auction auction = findAuction(auctionId(request.payload));
+                JsonElement snapshot = gson.toJsonTree(mapper.toDto(auction));
+                session.subscriptions.add(auction.getId());
+                yield snapshot;
+            }
+            case UNSUBSCRIBE -> {
+                session.subscriptions.remove(auctionId(request.payload));
+                yield new JsonObject();
+            }
+            case PLACE_BID -> gson.toJsonTree(placeBid(session, requireObject(request.payload)));
+            default -> throw new IllegalArgumentException("Máy chủ chưa hỗ trợ thao tác " + request.action + ".");
+        };
+    }
+
+    private UserDTO login(Session session, JsonObject payload) {
+        String username = requireString(payload, "username").strip();
+        String password = requireString(payload, "password");
+        User user = userDao.findByUsername(username);
+        byte[] inputHash = PasswordUtil.hash(password).getBytes(StandardCharsets.UTF_8);
+        if (user == null || !MessageDigest.isEqual(inputHash, user.getPasswordHash().getBytes(StandardCharsets.UTF_8))) {
+            throw new AuthenticationException("Tên đăng nhập hoặc mật khẩu không đúng.");
+        }
+        UserDTO result = new UserDTO();
+        result.id = user.getId();
+        result.username = user.getUsername();
+        result.role = user.getRole();
+        session.bidder = null;
+        if (user instanceof Bidder bidder) {
+            result.balance = (long) bidder.getBalance();
+            session.bidder = bidder;
+        }
+        return result;
+    }
+
+    private BidDTO placeBid(Session session, JsonObject payload) {
+        if (session.bidder == null) {
+            throw new RequestException(ErrorCode.UNAUTHORIZED, "Cần đăng nhập bằng tài khoản người đấu giá.");
+        }
+        String id = auctionId(payload);
+        JsonElement amount = payload.get("amount");
+        if (amount == null || !amount.isJsonPrimitive() || !amount.getAsJsonPrimitive().isNumber()) {
+            throw new IllegalArgumentException("amount phải là một số.");
+        }
+        findAuction(id);
+        BidTransaction bid = auctionService.placeBid(id, session.bidder.getId(), amount.getAsDouble());
+        return AuctionPayloadMapper.toDto(bid, session.bidder.getUsername());
+    }
+
+    private void broadcastBid(JsonElement payload) {
+        String auctionId = payload.getAsJsonObject().get("auctionId").getAsString();
+        Message event = new Message();
+        event.kind = "EVENT";
+        event.event = EventType.BID_PLACED;
+        event.payload = payload;
+        String message = gson.toJson(event);
+        for (WebSocket subscriber : getConnections()) {
+            Session subscriberSession = subscriber.getAttachment();
+            if (subscriberSession != null && subscriberSession.subscriptions.contains(auctionId)) {
+                send(subscriber, message);
+            }
+        }
+    }
+
+    private Auction findAuction(String id) {
+        try {
+            return auctionService.getAuctionById(id);
+        } catch (IllegalArgumentException e) {
+            throw new RequestException(ErrorCode.NOT_FOUND, e.getMessage());
+        }
+    }
+
+    private static String auctionId(JsonElement data) {
+        String id = requireString(requireObject(data), "auctionId");
+        if (!id.matches("[1-9][0-9]{0,18}")) {
+            throw new IllegalArgumentException("auctionId phải là mã phiên hợp lệ.");
+        }
+        return id;
+    }
+
+    private static JsonObject requireObject(JsonElement data) {
+        if (data == null || !data.isJsonObject()) {
+            throw new IllegalArgumentException("payload phải là một đối tượng JSON.");
+        }
+        return data.getAsJsonObject();
+    }
+
+    private static String requireString(JsonObject object, String name) {
+        JsonElement value = object.get(name);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()
+                || value.getAsString().isBlank()) {
+            throw new IllegalArgumentException(name + " phải là chuỗi có nội dung.");
+        }
+        return value.getAsString();
+    }
+
+    private static void setError(Message response, ErrorCode code, String message) {
+        response.status = "ERROR";
+        response.error = new ErrorInfo(code, message);
+    }
+
+    private static void send(WebSocket connection, String message) {
+        try {
+            connection.send(message);
+        } catch (WebsocketNotConnectedException ignored) {
+            // Kết nối có thể đóng trong lúc xử lý yêu cầu.
+        }
+    }
+
+    private static final class Session {
+        private final Set<String> subscriptions = new HashSet<>();
+        private Bidder bidder;
+    }
+
+    private static final class RequestException extends RuntimeException {
+        private final ErrorCode code;
+
+        private RequestException(ErrorCode code, String message) {
+            super(message);
+            this.code = code;
+        }
+    }
+}

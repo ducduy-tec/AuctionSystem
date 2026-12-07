@@ -1,8 +1,10 @@
 package com.auction.server.dao.impl;
 
 import com.auction.common.exception.DataAccessException;
+import com.auction.common.exception.InvalidBidException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
+import com.auction.common.model.BidTransaction;
 import com.auction.server.dao.AuctionDao;
 import com.auction.server.pattern.singleton.DatabaseConnection;
 
@@ -23,6 +25,11 @@ public class AuctionDaoImpl implements AuctionDao {
             "UPDATE auctions SET item_id = ?, seller_id = ?, start_time = ?, end_time = ?, " +
             "current_price = ?, step_price = ?, current_winner_id = ?, status = ? WHERE id = ?";
     private static final String DELETE_SQL = "DELETE FROM auctions WHERE id = ?";
+    private static final String RECORD_BID_SQL = """
+            UPDATE auctions SET current_price = ?, current_winner_id = ?
+            WHERE id = ? AND status = 'RUNNING' AND current_price = ?
+              AND current_winner_id IS ? AND step_price = ? AND julianday(end_time) = julianday(?)
+            """;
 
     @Override
     public void insert(Auction auction) throws DataAccessException {
@@ -95,6 +102,36 @@ public class AuctionDaoImpl implements AuctionDao {
             }
         } catch (SQLException e) {
             throw new DataAccessException("Không thể cập nhật phiên đấu giá id = " + auction.getId(), e);
+        }
+    }
+
+    @Override
+    public void recordBid(Auction current, BidTransaction bid) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
+            conn.setAutoCommit(false);
+            try (PreparedStatement ps = conn.prepareStatement(RECORD_BID_SQL)) {
+                ps.setDouble(1, bid.getBidAmount());
+                ps.setString(2, bid.getBidderId());
+                ps.setString(3, current.getId());
+                ps.setDouble(4, current.getCurrentPrice());
+                ps.setString(5, current.getCurrentWinnerId());
+                ps.setDouble(6, current.getStepPrice());
+                ps.setString(7, current.getEndTime().toString());
+                if (ps.executeUpdate() == 0) {
+                    throw new InvalidBidException("Phiên đấu giá đã thay đổi. Hãy tải lại và thử lại.");
+                }
+                BidDaoImpl.insert(conn, bid);
+                conn.commit();
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackError) {
+                    e.addSuppressed(rollbackError);
+                }
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể ghi lượt đặt giá cho phiên id = " + current.getId(), e);
         }
     }
 
