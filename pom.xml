@@ -69,6 +69,7 @@
         <dependency>
             <groupId>org.kordamp.bootstrapfx</groupId>
             <artifactId>bootstrapfx-core</artifactId>
+            <version>0.4.0</version>
          <dependency>
             <groupId>org.java-websocket</groupId>
             <artifactId>Java-WebSocket</artifactId>
@@ -79,7 +80,6 @@
             <artifactId>gson</artifactId>
             <version>2.11.0</version>
         </dependency>
-            <version>0.4.0</version>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
