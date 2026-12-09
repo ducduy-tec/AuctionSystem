@@ -26,9 +26,13 @@ public class AuctionDaoImpl implements AuctionDao {
             "current_price = ?, step_price = ?, current_winner_id = ?, status = ? WHERE id = ?";
     private static final String DELETE_SQL = "DELETE FROM auctions WHERE id = ?";
     private static final String RECORD_BID_SQL = """
-            UPDATE auctions SET current_price = ?, current_winner_id = ?
+            UPDATE auctions SET current_price = ?, current_winner_id = ?, end_time = ?
             WHERE id = ? AND status = 'RUNNING' AND current_price = ?
               AND current_winner_id IS ? AND step_price = ? AND julianday(end_time) = julianday(?)
+            """;
+    private static final String UPDATE_STATUS_SQL = """
+            UPDATE auctions SET status = ?
+            WHERE id = ? AND status = ? AND julianday(end_time) = julianday(?)
             """;
 
     @Override
@@ -106,17 +110,32 @@ public class AuctionDaoImpl implements AuctionDao {
     }
 
     @Override
-    public void recordBid(Auction current, BidTransaction bid) {
+    public boolean updateStatus(Auction current, AuctionStatus status) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(UPDATE_STATUS_SQL)) {
+            ps.setString(1, status.name());
+            ps.setString(2, current.getId());
+            ps.setString(3, current.getStatus().name());
+            ps.setString(4, current.getEndTime().toString());
+            return ps.executeUpdate() == 1;
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể cập nhật trạng thái phiên id = " + current.getId(), e);
+        }
+    }
+
+    @Override
+    public void recordBid(Auction current, BidTransaction bid, LocalDateTime endTime) {
         try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
             conn.setAutoCommit(false);
             try (PreparedStatement ps = conn.prepareStatement(RECORD_BID_SQL)) {
                 ps.setDouble(1, bid.getBidAmount());
                 ps.setString(2, bid.getBidderId());
-                ps.setString(3, current.getId());
-                ps.setDouble(4, current.getCurrentPrice());
-                ps.setString(5, current.getCurrentWinnerId());
-                ps.setDouble(6, current.getStepPrice());
-                ps.setString(7, current.getEndTime().toString());
+                ps.setString(3, endTime.toString());
+                ps.setString(4, current.getId());
+                ps.setDouble(5, current.getCurrentPrice());
+                ps.setString(6, current.getCurrentWinnerId());
+                ps.setDouble(7, current.getStepPrice());
+                ps.setString(8, current.getEndTime().toString());
                 if (ps.executeUpdate() == 0) {
                     throw new InvalidBidException("Phiên đấu giá đã thay đổi. Hãy tải lại và thử lại.");
                 }

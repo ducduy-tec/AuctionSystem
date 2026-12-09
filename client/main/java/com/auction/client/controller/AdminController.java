@@ -206,19 +206,14 @@ public class AdminController {
                         + "Hành động này không thể hoàn tác.");
         if (!confirmed) return;
 
-        try {
-            AuctionDaoImpl dao = new AuctionDaoImpl();
-            Auction auction = allAuctions.stream()
-                    .filter(a -> a.getId().equals(item.getId()))
-                    .findFirst().orElse(null);
-            if (auction != null) {
-                auction.setStatus(com.auction.common.model.AuctionStatus.CANCELED);
-                dao.update(auction);
-            }
-        } catch (DataAccessException e) {
-            showError("Không thể hủy phiên trong DB: " + e.getMessage());
+        if (!AuctionMapper.updateStatusInDb(item.getId(), AuctionStatus.CANCELLED)) {
+            showError("Không thể hủy phiên. Hãy tải lại danh sách và thử lại.");
             return;
         }
+        allAuctions.stream()
+                .filter(auction -> auction.getId().equals(item.getId()))
+                .findFirst()
+                .ifPresent(auction -> auction.setStatus(com.auction.common.model.AuctionStatus.CANCELED));
 
         item.setStatus(AuctionStatus.CANCELLED);
         renderRows();

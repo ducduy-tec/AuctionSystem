@@ -4,7 +4,6 @@ import com.auction.common.exception.AuctionClosedException;
 import com.auction.common.exception.AuthenticationException;
 import com.auction.common.exception.InvalidBidException;
 import com.auction.common.model.Auction;
-import com.auction.common.model.BidTransaction;
 import com.auction.common.model.user.Bidder;
 import com.auction.common.model.user.User;
 import com.auction.common.protocol.Action;
@@ -32,6 +31,7 @@ import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.protocols.Protocol;
 import org.java_websocket.server.WebSocketServer;
 
+import java.net.BindException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -39,11 +39,16 @@ import java.security.MessageDigest;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 public final class AuctionWebSocketServer extends WebSocketServer {
     private static final System.Logger LOGGER = System.getLogger(AuctionWebSocketServer.class.getName());
     private static final int MAX_MESSAGE_BYTES = 64 * 1024;
 
+    private final CompletableFuture<Void> startup = new CompletableFuture<>();
     private final Gson gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
     private final AuctionService auctionService = new AuctionService();
     private final UserDao userDao = new UserDaoImpl();
@@ -59,8 +64,13 @@ public final class AuctionWebSocketServer extends WebSocketServer {
         server.start();
     }
 
+    public void awaitStartup() throws InterruptedException, ExecutionException, TimeoutException {
+        startup.get(5, TimeUnit.SECONDS);
+    }
+
     @Override
     public void onStart() {
+        startup.complete(null);
         LOGGER.log(System.Logger.Level.INFO, "WebSocket đang lắng nghe tại {0}:{1}",
                 getAddress().getHostString(), Integer.toString(getPort()));
     }
@@ -77,6 +87,11 @@ public final class AuctionWebSocketServer extends WebSocketServer {
 
     @Override
     public void onError(WebSocket connection, Exception error) {
+        if (connection == null && startup.completeExceptionally(error) && error instanceof BindException) {
+            LOGGER.log(System.Logger.Level.INFO, "Cổng {0} đang được sử dụng.",
+                    Integer.toString(getAddress().getPort()));
+            return;
+        }
         LOGGER.log(System.Logger.Level.WARNING, "Lỗi kết nối WebSocket", error);
     }
 
@@ -162,8 +177,8 @@ public final class AuctionWebSocketServer extends WebSocketServer {
     }
 
     private UserDTO login(Session session, JsonObject payload) {
-        String username = requireString(payload, "username").strip();
-        String password = requireString(payload, "password");
+        String username = requireString(payload, "username").trim();
+        String password = requireString(payload, "password", true);
         User user = userDao.findByUsername(username);
         byte[] inputHash = PasswordUtil.hash(password).getBytes(StandardCharsets.UTF_8);
         if (user == null || !MessageDigest.isEqual(inputHash, user.getPasswordHash().getBytes(StandardCharsets.UTF_8))) {
@@ -172,6 +187,7 @@ public final class AuctionWebSocketServer extends WebSocketServer {
         UserDTO result = new UserDTO();
         result.id = user.getId();
         result.username = user.getUsername();
+        result.fullName = user.getFullName();
         result.role = user.getRole();
         session.bidder = null;
         if (user instanceof Bidder bidder) {
@@ -191,8 +207,9 @@ public final class AuctionWebSocketServer extends WebSocketServer {
             throw new IllegalArgumentException("amount phải là một số.");
         }
         findAuction(id);
-        BidTransaction bid = auctionService.placeBid(id, session.bidder.getId(), amount.getAsDouble());
-        return AuctionPayloadMapper.toDto(bid, session.bidder.getUsername());
+        AuctionService.PlacedBid placed = auctionService.placeBidWithDeadline(
+                id, session.bidder.getId(), amount.getAsDouble());
+        return AuctionPayloadMapper.toDto(placed.bid(), session.bidder.getUsername(), placed.endTime());
     }
 
     private void broadcastBid(JsonElement payload) {
@@ -234,9 +251,13 @@ public final class AuctionWebSocketServer extends WebSocketServer {
     }
 
     private static String requireString(JsonObject object, String name) {
+        return requireString(object, name, false);
+    }
+
+    private static String requireString(JsonObject object, String name, boolean allowBlank) {
         JsonElement value = object.get(name);
         if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()
-                || value.getAsString().isBlank()) {
+                || value.getAsString().isEmpty() || (!allowBlank && value.getAsString().isBlank())) {
             throw new IllegalArgumentException(name + " phải là chuỗi có nội dung.");
         }
         return value.getAsString();

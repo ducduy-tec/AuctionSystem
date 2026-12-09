@@ -1,6 +1,4 @@
-package com.auction.client.util;
-
-import com.auction.common.model.Auction;
+package com.auction.common.util;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -15,10 +13,8 @@ public final class AntiSniping {
         return Duration.between(bidTime, endTime).compareTo(WINDOW) <= 0;
     }
 
-    public static boolean apply(Auction auction, LocalDateTime bidTime) {
-        if (auction == null || !isInWindow(auction.getEndTime(), bidTime)) return false;
-        auction.setEndTime(auction.getEndTime().plus(EXTENSION));
-        return true;
+    public static LocalDateTime endTimeAfterBid(LocalDateTime endTime, LocalDateTime bidTime) {
+        return isInWindow(endTime, bidTime) ? endTime.plus(EXTENSION) : endTime;
     }
     public static boolean wasExtended(LocalDateTime oldEnd, LocalDateTime newEnd) {
         return oldEnd != null && newEnd != null && newEnd.isAfter(oldEnd);

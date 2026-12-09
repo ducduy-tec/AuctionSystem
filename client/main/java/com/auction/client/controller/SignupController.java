@@ -3,11 +3,13 @@ package com.auction.client.controller;
 import com.auction.common.util.PasswordUtil;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
+import com.auction.client.websocket.AuctionWebSocketClient;
 import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.user.Bidder;
 import com.auction.common.model.user.Seller;
 import com.auction.common.model.user.User;
 import com.auction.server.dao.impl.UserDaoImpl;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -27,6 +29,7 @@ public class SignupController {
     @FXML private ToggleButton   sellerToggle;
     @FXML private Label          errorLabel;
     @FXML private Button         signupButton;
+    private boolean signingIn;
 
     @FXML private void initialize() {
         hideError();
@@ -64,7 +67,7 @@ public class SignupController {
         }
     }
 
-    @FXML private void handleSignup() throws IOException {
+    @FXML private void handleSignup() {
         String username = text(usernameField);
         String email    = text(emailField);
         String password = passwordField.getText()        == null ? "" : passwordField.getText();
@@ -95,16 +98,40 @@ public class SignupController {
                     ? new Seller(null, username, hash, username, email, "")
                     : new Bidder(null, username, hash, username, email, 0.0, "");
             dao.insert(newUser);
-            UserSession.login(newUser.getId(), username, username, role);
-            SceneNavigator.goHome(signupButton);
+            signInAfterSignup(username, password);
         } catch (DataAccessException e) {
             showError("Lỗi: " + e.getMessage());
         }
     }
 
+    private void signInAfterSignup(String username, String password) {
+        signupButton.setDisable(true);
+        signingIn = true;
+        AuctionWebSocketClient.shared().login(username, password).whenComplete((user, error) ->
+                Platform.runLater(() -> {
+                    signingIn = false;
+                    passwordField.clear();
+                    confirmPasswordField.clear();
+                    if (error != null) {
+                        showError("Tài khoản đã được tạo. Hãy quay lại màn hình đăng nhập. "
+                                + AuctionWebSocketClient.describeError(error));
+                        return;
+                    }
+                    UserSession.login(user.id, user.username, user.fullName, user.role);
+                    try {
+                        SceneNavigator.goHome(signupButton);
+                    } catch (IOException e) {
+                        UserSession.logout();
+                        showError("Tài khoản đã được tạo. Hãy quay lại màn hình đăng nhập.");
+                    }
+                }));
+    }
+
     @FXML private void handleLogin() throws IOException {
-        SceneNavigator.switchRoot(signupButton,
-                "/com/auction/client/fxml/Login.fxml", "Auction System — Đăng nhập");
+        if (!signingIn) {
+            SceneNavigator.switchRoot(signupButton,
+                    "/com/auction/client/fxml/Login.fxml", "Auction System — Đăng nhập");
+        }
     }
 
     private static String text(TextField f) {

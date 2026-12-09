@@ -7,6 +7,7 @@ import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
 import com.auction.common.model.BidTransaction;
 import com.auction.common.model.item.Item;
+import com.auction.common.util.AntiSniping;
 import com.auction.server.dao.AuctionDao;
 import com.auction.server.dao.ItemDao;
 import com.auction.server.dao.impl.AuctionDaoImpl;
@@ -71,7 +72,11 @@ public class AuctionService {
         return auction;
     }
 
-    public synchronized BidTransaction placeBid(String auctionId, String bidderId, double amount) throws DataAccessException {
+    public BidTransaction placeBid(String auctionId, String bidderId, double amount) throws DataAccessException {
+        return placeBidWithDeadline(auctionId, bidderId, amount).bid();
+    }
+
+    public synchronized PlacedBid placeBidWithDeadline(String auctionId, String bidderId, double amount) {
         if (!Double.isFinite(amount) || amount <= 0) {
             throw new InvalidBidException("Giá đặt phải là số hữu hạn lớn hơn 0.");
         }
@@ -79,9 +84,9 @@ public class AuctionService {
         if (auction.getStatus() != AuctionStatus.RUNNING) {
             throw new AuctionClosedException("Phiên đấu giá không ở trạng thái RUNNING!");
         }
-        if (auction.getEndTime() != null && LocalDateTime.now().isAfter(auction.getEndTime())) {
-            auction.setStatus(AuctionStatus.FINISHED);
-            auctionDao.update(auction);
+        BidTransaction bid = new BidTransaction(null, auction.getId(), bidderId, amount);
+        if (!bid.getBidTime().isBefore(auction.getEndTime())) {
+            auctionDao.updateStatus(auction, AuctionStatus.FINISHED);
             throw new AuctionClosedException("Phiên đấu giá đã kết thúc!");
         }
         if (bidderId.equals(auction.getSellerId())) {
@@ -97,10 +102,12 @@ public class AuctionService {
             throw new InvalidBidException("Giá đặt phải từ " + (long) minBid + " VND trở lên!");
         }
 
-        BidTransaction bid = new BidTransaction(null, auction.getId(), bidderId, amount);
-        auctionDao.recordBid(auction, bid);
-        return bid;
+        LocalDateTime endTime = AntiSniping.endTimeAfterBid(auction.getEndTime(), bid.getBidTime());
+        auctionDao.recordBid(auction, bid, endTime);
+        return new PlacedBid(bid, endTime);
     }
+
+    public record PlacedBid(BidTransaction bid, LocalDateTime endTime) {}
 
     public void startAuction(String auctionId) throws DataAccessException {
         Auction auction = getAuctionOrThrow(auctionId);
@@ -170,8 +177,7 @@ public class AuctionService {
 
         for (Auction auction : runningAuctions) {
             if (now.isAfter(auction.getEndTime())) {
-                auction.setStatus(AuctionStatus.FINISHED);
-                auctionDao.update(auction);
+                auctionDao.updateStatus(auction, AuctionStatus.FINISHED);
             }
         }
     }

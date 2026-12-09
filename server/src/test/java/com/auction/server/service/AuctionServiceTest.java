@@ -106,6 +106,22 @@ class AuctionServiceTest {
         return service.createAuction("item-1", "seller-1", 100, 10, start, start.plusHours(2));
     }
 
+    @Test
+    void bidInLastThirtySecondsExtendsDeadlineAndLaterBidKeepsIt() {
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime end = now.plusSeconds(20);
+        Auction auction = service.createAuction("item-1", "seller-1", 100, 10, now.minusMinutes(1), end);
+        service.startAuction(auction.getId());
+
+        var first = service.placeBidWithDeadline(auction.getId(), "bidder-1", 100);
+        assertEquals(end.plusSeconds(30), first.endTime());
+        assertEquals(first.endTime(), auctionDao.findById(auction.getId()).getEndTime());
+
+        var second = service.placeBidWithDeadline(auction.getId(), "bidder-2", 110);
+        assertEquals(first.endTime(), second.endTime());
+        assertEquals("bidder-2", auctionDao.findById(auction.getId()).getCurrentWinnerId());
+    }
+
     private static class InMemoryAuctionDao implements AuctionDao {
         private final Map<String, Auction> auctions = new HashMap<>();
         private int nextId = 1;
@@ -120,9 +136,14 @@ class AuctionServiceTest {
             return auctions.values().stream().filter(a -> a.getStatus() == status).toList();
         }
         @Override public void update(Auction auction) { auctions.put(auction.getId(), auction); }
-        @Override public void recordBid(Auction auction, BidTransaction bid) {
+        @Override public boolean updateStatus(Auction auction, AuctionStatus status) {
+            auction.setStatus(status);
+            return true;
+        }
+        @Override public void recordBid(Auction auction, BidTransaction bid, LocalDateTime endTime) {
             auction.setCurrentPrice(bid.getBidAmount());
             auction.setCurrentWinnerId(bid.getBidderId());
+            auction.setEndTime(endTime);
         }
         @Override public void delete(String id) { auctions.remove(id); }
     }

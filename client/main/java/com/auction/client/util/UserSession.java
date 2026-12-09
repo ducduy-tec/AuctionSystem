@@ -1,5 +1,7 @@
 package com.auction.client.util;
 
+import com.auction.client.websocket.AuctionWebSocketClient;
+
 public final class UserSession {
 
     private static UserSession instance;
@@ -30,6 +32,7 @@ public final class UserSession {
     }
 
     public static void logout() {
+        AuctionWebSocketClient.shared().disconnect();
         UserSession s = getInstance();
         s.userId   = null;
         s.username = null;

@@ -2,10 +2,8 @@ package com.auction.client.controller;
 
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.exception.DataAccessException;
-import com.auction.common.model.user.User;
-import com.auction.common.util.PasswordUtil;
-import com.auction.server.dao.impl.UserDaoImpl;
+import com.auction.client.websocket.AuctionWebSocketClient;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -37,37 +35,44 @@ public class LoginController {
         }
 
         if ("admin".equals(username) && "admin".equals(password)) {
+            AuctionWebSocketClient.shared().disconnect();
             UserSession.login("admin", "Admin", "ADMIN");
             SceneNavigator.goAdmin(loginButton);
             return;
         }
 
-        try {
-            UserDaoImpl dao = new UserDaoImpl();
-            User user = dao.findByUsername(username);
-            if (user == null) {
-                showError("Tên đăng nhập không tồn tại.");
-                return;
-            }
-            String inputHash = PasswordUtil.hash(password);
-            if (!inputHash.equals(user.getPasswordHash())) {
-                showError("Mật khẩu không đúng.");
-                return;
-            }
-            UserSession.login(user.getId(), user.getUsername(), user.getFullName(), user.getRole());
-            if (UserSession.getInstance().isAdmin()) {
-                SceneNavigator.goAdmin(loginButton);
-            } else {
-                SceneNavigator.goHome(loginButton);
-            }
-        } catch (DataAccessException e) {
-            showError("Lỗi kết nối cơ sở dữ liệu: " + e.getMessage());
-        }
+        loginButton.setDisable(true);
+        AuctionWebSocketClient.shared().login(username, password).whenComplete((user, error) ->
+                Platform.runLater(() -> {
+                    loginButton.setDisable(false);
+                    if (loginButton.getScene() == null) {
+                        AuctionWebSocketClient.shared().disconnect();
+                        return;
+                    }
+                    if (error != null) {
+                        showError(AuctionWebSocketClient.describeError(error));
+                        return;
+                    }
+                    passwordField.clear();
+                    UserSession.login(user.id, user.username, user.fullName, user.role);
+                    try {
+                        if (UserSession.getInstance().isAdmin()) {
+                            SceneNavigator.goAdmin(loginButton);
+                        } else {
+                            SceneNavigator.goHome(loginButton);
+                        }
+                    } catch (IOException e) {
+                        UserSession.logout();
+                        showError("Không thể mở giao diện sau khi đăng nhập.");
+                    }
+                }));
     }
 
     @FXML
     private void handleRegister() throws IOException {
-        SceneNavigator.switchRoot(loginButton, "/com/auction/client/fxml/Signup.fxml", "Auction System — Đăng ký");
+        if (!loginButton.isDisabled()) {
+            SceneNavigator.switchRoot(loginButton, "/com/auction/client/fxml/Signup.fxml", "Auction System — Đăng ký");
+        }
     }
 
     @FXML private void handleForgotPassword() {}

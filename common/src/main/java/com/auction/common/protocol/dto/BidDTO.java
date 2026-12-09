@@ -7,5 +7,6 @@ public class BidDTO {
     public String bidderName;
     public double amount;
     public long timestamp;     // Epoch milliseconds (UTC)
+    public long endTime;       // Epoch milliseconds (UTC)
     public boolean auto;
 }

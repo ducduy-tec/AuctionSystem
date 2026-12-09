@@ -122,11 +122,7 @@ public final class AuctionMapper {
             Auction auction = dao.findById(auctionId);
             if (auction == null) return true;
             com.auction.common.model.AuctionStatus target = toCommonStatus(newStatus);
-            if (auction.getStatus() != target) {
-                auction.setStatus(target);
-                dao.update(auction);
-            }
-            return true;
+            return auction.getStatus() == target || dao.updateStatus(auction, target);
         } catch (DataAccessException e) {
             return false;
         }
@@ -143,15 +139,18 @@ public final class AuctionMapper {
         return true;
     }
 
-    public static void syncExpiredStatusIfNeeded(Auction auction, AuctionStatus resolvedStatus) {
-        if (auction == null || resolvedStatus == null) return;
+    public static boolean syncExpiredStatusIfNeeded(Auction auction, AuctionStatus resolvedStatus) {
+        if (auction == null || resolvedStatus == null) return false;
         com.auction.common.model.AuctionStatus target = toCommonStatus(resolvedStatus);
-        if (auction.getStatus() != target) {
-            auction.setStatus(target);
-            try {
-                new AuctionDaoImpl().update(auction);
-            } catch (DataAccessException ignored) {}
+        if (auction.getStatus() == target) return true;
+        try {
+            if (new AuctionDaoImpl().updateStatus(auction, target)) {
+                auction.setStatus(target);
+                return true;
+            }
+        } catch (DataAccessException ignored) {
         }
+        return false;
     }
 
     public static AuctionStatus mapStatus(com.auction.common.model.AuctionStatus s) {
