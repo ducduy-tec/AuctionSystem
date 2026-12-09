@@ -20,17 +20,8 @@ public class BidDaoImpl implements BidDao {
 
     @Override
     public void insert(BidTransaction bid) throws DataAccessException {
-        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
-            insert(conn, bid);
-        } catch (SQLException e) {
-            throw new DataAccessException(
-                    "Không thể ghi lượt đặt giá cho phiên id = " + bid.getAuctionId(), e);
-        }
-    }
-
-    @Override
-    public void insert(Connection conn, BidTransaction bid) throws DataAccessException {
-        try (PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
             ps.setString(1, bid.getAuctionId());
             ps.setString(2, bid.getBidderId());
             ps.setDouble(3, bid.getBidAmount());
@@ -51,16 +42,7 @@ public class BidDaoImpl implements BidDao {
 
     @Override
     public List<BidTransaction> findByAuctionId(String auctionId) throws DataAccessException {
-        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
-            return findByAuctionId(conn, auctionId);
-        } catch (SQLException e) {
-            throw new DataAccessException("Không thể lấy lịch sử đặt giá của phiên id = " + auctionId, e);
-        }
-    }
-
-    @Override
-    public List<BidTransaction> findByAuctionId(Connection conn, String auctionId) throws DataAccessException {
-        return query(conn, SELECT_BY_AUCTION_SQL, auctionId,
+        return query(SELECT_BY_AUCTION_SQL, auctionId,
                 "Không thể lấy lịch sử đặt giá của phiên id = " + auctionId);
     }
 
@@ -72,17 +54,9 @@ public class BidDaoImpl implements BidDao {
 
     private List<BidTransaction> query(String sql, String param, String errorMessage)
             throws DataAccessException {
-        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
-            return query(conn, sql, param, errorMessage);
-        } catch (SQLException e) {
-            throw new DataAccessException(errorMessage, e);
-        }
-    }
-
-    private List<BidTransaction> query(Connection conn, String sql, String param, String errorMessage)
-            throws DataAccessException {
         List<BidTransaction> bids = new ArrayList<>();
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, param);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) bids.add(mapRow(rs));
