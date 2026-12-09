@@ -1,20 +1,27 @@
 package com.auction.server.service;
 
+import com.auction.common.exception.AuctionClosedException;
 import com.auction.common.exception.DataAccessException;
+import com.auction.common.exception.InvalidBidException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
+import com.auction.common.model.BidTransaction;
 import com.auction.common.model.item.Item;
 import com.auction.server.dao.AuctionDao;
+import com.auction.server.dao.BidDao;
 import com.auction.server.dao.ItemDao;
 import com.auction.server.dao.impl.AuctionDaoImpl;
+import com.auction.server.dao.impl.BidDaoImpl;
 import com.auction.server.dao.impl.ItemDaoImpl;
-import java.util.List;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
 
 public class AuctionService {
 
     private final AuctionDao auctionDao;
     private final ItemDao itemDao;
+
     public AuctionService() {
         this.auctionDao = new AuctionDaoImpl();
         this.itemDao = new ItemDaoImpl();
@@ -39,7 +46,6 @@ public class AuctionService {
         if (stepPrice <= 0) {
             throw new IllegalArgumentException("Bước giá phải lớn hơn 0!");
         }
-
         if (startTime == null || endTime == null) {
             throw new IllegalArgumentException("Thời gian bắt đầu và kết thúc không được để trống!");
         }
@@ -50,7 +56,6 @@ public class AuctionService {
         if (item == null) {
             throw new IllegalArgumentException("Sản phẩm có ID " + itemId + " không tồn tại trên hệ thống!");
         }
-
         if (!item.getSellerId().equals(sellerId)) {
             throw new IllegalArgumentException("Bạn không phải là chủ sở hữu của sản phẩm này để tạo phiên đấu giá!");
         }
@@ -69,6 +74,36 @@ public class AuctionService {
         return auction;
     }
 
+    public synchronized BidTransaction placeBid(String auctionId, String bidderId, double amount) throws DataAccessException {
+        Auction auction = getAuctionOrThrow(auctionId);
+        if (auction.getStatus() != AuctionStatus.RUNNING) {
+            throw new AuctionClosedException("Phiên đấu giá không ở trạng thái RUNNING!");
+        }
+        if (auction.getEndTime() != null && LocalDateTime.now().isAfter(auction.getEndTime())) {
+            auction.setStatus(AuctionStatus.FINISHED);
+            auctionDao.update(auction);
+            throw new AuctionClosedException("Phiên đấu giá đã kết thúc!");
+        }
+        if (bidderId.equals(auction.getSellerId())) {
+            throw new InvalidBidException("Người bán không thể tự đặt giá cho sản phẩm của mình!");
+        }
+        double minBid = (auction.getCurrentWinnerId() == null)
+                ? auction.getCurrentPrice()
+                : auction.getCurrentPrice() + auction.getStepPrice();
+        if (amount < minBid) {
+            throw new InvalidBidException("Giá đặt phải từ " + (long) minBid + " VND trở lên!");
+        }
+
+        auction.setCurrentPrice(amount);
+        auction.setCurrentWinnerId(bidderId);
+        auctionDao.update(auction);
+
+        BidDao bidDao = new BidDaoImpl();
+        BidTransaction bid = new BidTransaction(UUID.randomUUID().toString(), auctionId, bidderId, amount);
+        bidDao.insert(bid);
+        return bid;
+    }
+
     public void startAuction(String auctionId) throws DataAccessException {
         Auction auction = getAuctionOrThrow(auctionId);
         if (auction.getStatus() != AuctionStatus.OPEN) {
@@ -77,6 +112,7 @@ public class AuctionService {
         auction.setStatus(AuctionStatus.RUNNING);
         auctionDao.update(auction);
     }
+
     public void endAuction(String auctionId) throws DataAccessException {
         Auction auction = getAuctionOrThrow(auctionId);
         if (auction.getStatus() != AuctionStatus.RUNNING) {
@@ -94,9 +130,9 @@ public class AuctionService {
         auction.setStatus(AuctionStatus.CANCELED);
         auctionDao.update(auction);
     }
+
     public void markAsPaid(String auctionId) throws DataAccessException {
         Auction auction = getAuctionOrThrow(auctionId);
-
         if (auction.getStatus() != AuctionStatus.FINISHED) {
             throw new IllegalStateException("Chỉ phiên đã kết thúc (FINISHED) mới có thể chuyển sang PAID!");
         }
@@ -106,6 +142,7 @@ public class AuctionService {
         auction.setStatus(AuctionStatus.PAID);
         auctionDao.update(auction);
     }
+
     private Auction getAuctionOrThrow(String auctionId) throws DataAccessException {
         if (auctionId == null || auctionId.isBlank()) {
             throw new IllegalArgumentException("Mã phiên đấu giá (auctionId) không được để trống!");
@@ -116,16 +153,19 @@ public class AuctionService {
         }
         return auction;
     }
+
     public Auction getAuctionById(String auctionId) throws DataAccessException {
         return getAuctionOrThrow(auctionId);
     }
- List<Auction> getAllAuctions() throws DataAccessException {
+
+    public List<Auction> getAllAuctions() throws DataAccessException {
         return auctionDao.findAll();
     }
 
     public List<Auction> getRunningAuctions() throws DataAccessException {
         return auctionDao.findByStatus(AuctionStatus.RUNNING);
     }
+
     public void autoCloseExpiredAuctions() throws DataAccessException {
         List<Auction> runningAuctions = auctionDao.findByStatus(AuctionStatus.RUNNING);
         LocalDateTime now = LocalDateTime.now();
