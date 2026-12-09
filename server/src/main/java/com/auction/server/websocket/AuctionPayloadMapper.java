@@ -53,7 +53,7 @@ final class AuctionPayloadMapper {
         return dto;
     }
 
-    static BidDTO toDto(BidTransaction bid, String bidderName, LocalDateTime endTime) {
+    static BidDTO toDto(BidTransaction bid, String bidderName, LocalDateTime endTime, boolean extended) {
         BidDTO dto = new BidDTO();
         dto.id = bid.getId();
         dto.auctionId = bid.getAuctionId();
@@ -62,6 +62,7 @@ final class AuctionPayloadMapper {
         dto.amount = bid.getBidAmount();
         dto.timestamp = bid.getBidTime().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         dto.endTime = endTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        dto.extended = extended;
         return dto;
     }
 

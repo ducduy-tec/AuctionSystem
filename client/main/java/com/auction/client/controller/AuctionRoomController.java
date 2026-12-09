@@ -29,6 +29,7 @@ import com.auction.server.dao.impl.AuctionDaoImpl;
 import com.auction.server.dao.impl.BidDaoImpl;
 import com.auction.server.dao.impl.UserDaoImpl;
 import javafx.animation.KeyFrame;
+import javafx.animation.PauseTransition;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
@@ -63,6 +64,7 @@ public class AuctionRoomController {
     @FXML private Button payButton;
 
     private final XYChart.Series<String, Number> priceSeries = new XYChart.Series<>();
+    private final PauseTransition extensionNotice = new PauseTransition(Duration.seconds(4));
     private final Map<String, String> userNameCache = new HashMap<>();
     private final Set<String> displayedBidIds = new HashSet<>();
     private final AuctionWebSocketClient socket = AuctionWebSocketClient.shared();
@@ -74,6 +76,7 @@ public class AuctionRoomController {
     private Auction currentAuction;
     private AuctionStatus roomStatus = AuctionStatus.OPEN;
     private LocalDateTime targetTime;
+    private long lastNotifiedExtension;
     private double currentPrice;
     private Timeline clockTimeline;
     private Timeline syncTimeline;
@@ -89,6 +92,7 @@ public class AuctionRoomController {
         priceChart.setAnimated(false);
         priceChart.getData().add(priceSeries);
 
+        extensionNotice.setOnFinished(event -> hideMessage());
         hideMessage();
         bidField.textProperty().addListener((obs, oldVal, newVal) -> hideMessage());
         clockLabel.sceneProperty().addListener((obs, oldScene, newScene) -> {
@@ -239,19 +243,26 @@ public class AuctionRoomController {
     }
 
     private void onBidPlaced(BidDTO bid) {
-        if (!subscribed || currentItem == null || !currentItem.getId().equals(bid.auctionId)
-                || !displayedBidIds.add(bid.id)) {
+        if (!subscribed || currentItem == null || !currentItem.getId().equals(bid.auctionId)) {
             return;
         }
-        String name = resolveUserName(bid.bidderId);
-        if (name == null) name = bid.bidderName;
-        appendBidToView(name, bid.amount, fromEpoch(bid.timestamp));
-        updateLeader(bid.bidderId, name, bid.amount);
-        if (roomStatus == AuctionStatus.RUNNING && bid.endTime != 0
-                && AntiSniping.wasExtended(targetTime, fromEpoch(bid.endTime))) {
-            targetTime = fromEpoch(bid.endTime);
-            updateClockText();
-            showMessage(AntiSniping.MESSAGE);
+        if (displayedBidIds.add(bid.id)) {
+            String name = resolveUserName(bid.bidderId);
+            if (name == null) name = bid.bidderName;
+            appendBidToView(name, bid.amount, fromEpoch(bid.timestamp));
+            updateLeader(bid.bidderId, name, bid.amount);
+        }
+        if (roomStatus == AuctionStatus.RUNNING && bid.endTime != 0) {
+            LocalDateTime endTime = fromEpoch(bid.endTime);
+            if (AntiSniping.wasExtended(targetTime, endTime)) {
+                targetTime = endTime;
+                updateClockText();
+            }
+            if (bid.extended && bid.endTime > lastNotifiedExtension && endTime.isAfter(LocalDateTime.now())) {
+                lastNotifiedExtension = bid.endTime;
+                showMessage(AntiSniping.MESSAGE);
+                extensionNotice.playFromStart();
+            }
         }
         refreshBidControls();
     }
@@ -352,7 +363,6 @@ public class AuctionRoomController {
             if (roomStatus == AuctionStatus.RUNNING
                     && AntiSniping.wasExtended(targetTime, fresh.getEndTime())) {
                 targetTime = fresh.getEndTime();
-                showMessage("phiên được gia hạn thêm 30 giây.");
             }
 
             AuctionStatus freshStatus = AuctionMapper.resolveStatus(fresh);
@@ -512,12 +522,14 @@ public class AuctionRoomController {
     }
 
     private void showMessage(String text) {
+        extensionNotice.stop();
         messageLabel.setText(text);
         messageLabel.setVisible(true);
         messageLabel.setManaged(true);
     }
 
     private void hideMessage() {
+        extensionNotice.stop();
         messageLabel.setText("");
         messageLabel.setVisible(false);
         messageLabel.setManaged(false);
@@ -544,7 +556,6 @@ public class AuctionRoomController {
                     }
                     if (fresh.getEndTime().isAfter(LocalDateTime.now())) {
                         targetTime = fresh.getEndTime();
-                        showMessage(AntiSniping.MESSAGE);
                         return;
                     }
                     if (!AuctionMapper.syncExpiredStatusIfNeeded(fresh, AuctionStatus.FINISHED)) {
@@ -601,6 +612,8 @@ public class AuctionRoomController {
 
     private void closeRoom() {
         stopTimelines();
+        extensionNotice.stop();
+        lastNotifiedExtension = 0;
         if (removeBidListener != null) {
             removeBidListener.run();
             removeBidListener = null;

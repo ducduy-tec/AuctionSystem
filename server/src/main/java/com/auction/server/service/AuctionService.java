@@ -102,12 +102,13 @@ public class AuctionService {
             throw new InvalidBidException("Giá đặt phải từ " + (long) minBid + " VND trở lên!");
         }
 
-        LocalDateTime endTime = AntiSniping.endTimeAfterBid(auction.getEndTime(), bid.getBidTime());
+        LocalDateTime previousEndTime = auction.getEndTime();
+        LocalDateTime endTime = AntiSniping.endTimeAfterBid(previousEndTime, bid.getBidTime());
         auctionDao.recordBid(auction, bid, endTime);
-        return new PlacedBid(bid, endTime);
+        return new PlacedBid(bid, endTime, AntiSniping.wasExtended(previousEndTime, endTime));
     }
 
-    public record PlacedBid(BidTransaction bid, LocalDateTime endTime) {}
+    public record PlacedBid(BidTransaction bid, LocalDateTime endTime, boolean extended) {}
 
     public void startAuction(String auctionId) throws DataAccessException {
         Auction auction = getAuctionOrThrow(auctionId);

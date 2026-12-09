@@ -209,7 +209,8 @@ public final class AuctionWebSocketServer extends WebSocketServer {
         findAuction(id);
         AuctionService.PlacedBid placed = auctionService.placeBidWithDeadline(
                 id, session.bidder.getId(), amount.getAsDouble());
-        return AuctionPayloadMapper.toDto(placed.bid(), session.bidder.getUsername(), placed.endTime());
+        return AuctionPayloadMapper.toDto(
+                placed.bid(), session.bidder.getUsername(), placed.endTime(), placed.extended());
     }
 
     private void broadcastBid(JsonElement payload) {

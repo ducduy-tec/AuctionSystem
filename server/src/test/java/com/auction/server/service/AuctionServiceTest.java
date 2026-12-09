@@ -114,10 +114,12 @@ class AuctionServiceTest {
         service.startAuction(auction.getId());
 
         var first = service.placeBidWithDeadline(auction.getId(), "bidder-1", 100);
+        assertTrue(first.extended());
         assertEquals(end.plusSeconds(30), first.endTime());
         assertEquals(first.endTime(), auctionDao.findById(auction.getId()).getEndTime());
 
         var second = service.placeBidWithDeadline(auction.getId(), "bidder-2", 110);
+        assertFalse(second.extended());
         assertEquals(first.endTime(), second.endTime());
         assertEquals("bidder-2", auctionDao.findById(auction.getId()).getCurrentWinnerId());
     }

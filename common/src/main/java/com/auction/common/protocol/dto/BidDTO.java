@@ -8,5 +8,6 @@ public class BidDTO {
     public double amount;
     public long timestamp;     // Epoch milliseconds (UTC)
     public long endTime;       // Epoch milliseconds (UTC)
+    public boolean extended;
     public boolean auto;
 }
