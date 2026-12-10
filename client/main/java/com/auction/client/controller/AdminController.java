@@ -3,14 +3,11 @@ package com.auction.client.controller;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.AuctionMapper;
+import com.auction.client.service.ClientAuctionService;
+import com.auction.common.protocol.dto.AuctionDTO;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.Auction;
-import com.auction.common.model.item.Item;
-import com.auction.server.dao.impl.AuctionDaoImpl;
-import com.auction.server.dao.impl.BidDaoImpl;
-import com.auction.server.dao.impl.ItemDaoImpl;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
@@ -21,7 +18,6 @@ import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 
 public class AdminController {
@@ -40,35 +36,24 @@ public class AdminController {
 
     private final List<AuctionItem> allItems = new ArrayList<>();
     private String activeFilter = "ALL";
-    private final List<Auction> allAuctions = new ArrayList<>();
+
 
     @FXML
     private void initialize() {
         String name = UserSession.getInstance().getUsername();
         adminNameLabel.setText(name != null && !name.isBlank() ? name : "Admin");
-        loadFromDb();
+        loadAuctions();
         renderRows();
     }
 
-    private void loadFromDb() {
-        try {
-            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-            ItemDaoImpl    itemDao    = new ItemDaoImpl();
-            BidDaoImpl     bidDao     = new BidDaoImpl();
-
-            List<Auction> auctions = auctionDao.findAll();
-            for (Auction auction : auctions) {
-                Item item = itemDao.findById(auction.getItemId());
-                if (item == null) continue;
-                int bidCount = bidDao.findByAuctionId(auction.getId()).size();
-                AuctionItem ai = AuctionMapper.toAuctionItem(auction, item, bidCount, null);
-                AuctionMapper.syncExpiredStatusIfNeeded(auction, ai.getStatus());
-                allItems.add(ai);
-                allAuctions.add(auction);
+    private void loadAuctions() {
+        ClientAuctionService.display(ClientAuctionService.list(false), auctions -> {
+            allItems.clear();
+            for (AuctionDTO auction : auctions) {
+                if (auction.item != null) allItems.add(AuctionMapper.toAuctionItem(auction));
             }
-        } catch (DataAccessException e) {
-            System.err.println("[AdminController] Lỗi tải dữ liệu: " + e.getMessage());
-        }
+            renderRows();
+        }, AdminController::showError);
     }
 
     @FXML private void handleNavAuctions() {}
@@ -206,17 +191,7 @@ public class AdminController {
                         + "Hành động này không thể hoàn tác.");
         if (!confirmed) return;
 
-        if (!AuctionMapper.updateStatusInDb(item.getId(), AuctionStatus.CANCELLED)) {
-            showError("Không thể hủy phiên. Hãy tải lại danh sách và thử lại.");
-            return;
-        }
-        allAuctions.stream()
-                .filter(auction -> auction.getId().equals(item.getId()))
-                .findFirst()
-                .ifPresent(auction -> auction.setStatus(com.auction.common.model.AuctionStatus.CANCELED));
-
-        item.setStatus(AuctionStatus.CANCELLED);
-        renderRows();
+        ClientAuctionService.display(ClientAuctionService.cancel(item.getId()), result -> loadAuctions(), AdminController::showError);
     }
 
     private void handleDelete(AuctionItem item) {
@@ -226,24 +201,7 @@ public class AdminController {
                         + "Phiên đấu giá liên quan cũng sẽ bị xóa.");
         if (!confirmed) return;
 
-        try {
-            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-            ItemDaoImpl    itemDao    = new ItemDaoImpl();
-            Auction auction = allAuctions.stream()
-                    .filter(a -> a.getId().equals(item.getId()))
-                    .findFirst().orElse(null);
-            if (auction != null) {
-                try { auctionDao.delete(auction.getId()); } catch (DataAccessException ignored) {}
-                try { itemDao.delete(auction.getItemId()); } catch (DataAccessException ignored) {}
-                allAuctions.remove(auction);
-            }
-        } catch (Exception e) {
-            showError("Lỗi khi xóa: " + e.getMessage());
-            return;
-        }
-
-        allItems.remove(item);
-        renderRows();
+        ClientAuctionService.display(ClientAuctionService.delete(item.getId()), result -> loadAuctions(), AdminController::showError);
     }
 
     private static boolean confirm(String title, String message) {

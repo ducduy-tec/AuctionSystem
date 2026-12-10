@@ -35,7 +35,18 @@ public final class AuctionWebSocketClient {
 
     private final URI address;
     private final CopyOnWriteArrayList<Consumer<BidDTO>> bidListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<Consumer<AuctionDTO>> statusListeners = new CopyOnWriteArrayList<>();
     private volatile Connection connection;
+
+    public Runnable addStatusListener(Consumer<AuctionDTO> listener) {
+        statusListeners.add(listener);
+        return () -> statusListeners.remove(listener);
+    }
+
+    public CompletableFuture<UserDTO> register(JsonObject data) {
+        Connection socket = connect();
+        return socket.opened.thenCompose(ignored -> socket.request(Action.REGISTER, data, UserDTO.class));
+    }
 
     public AuctionWebSocketClient(URI address) {
         this.address = address;
@@ -111,7 +122,7 @@ public final class AuctionWebSocketClient {
         return connection;
     }
 
-    private <T> CompletableFuture<T> request(Action action, JsonObject payload, Class<T> type) {
+    public <T> CompletableFuture<T> request(Action action, JsonObject payload, Class<T> type) {
         Connection socket = connection;
         if (socket == null) {
             return CompletableFuture.failedFuture(disconnected());
@@ -199,6 +210,9 @@ public final class AuctionWebSocketClient {
                 if (response != null) {
                     response.complete(message);
                 }
+            } else if ("EVENT".equals(message.kind) && message.event == EventType.AUCTION_STATUS_CHANGED) {
+                AuctionDTO snapshot = GSON.fromJson(message.payload, AuctionDTO.class);
+                statusListeners.forEach(listener -> listener.accept(snapshot));
             } else if ("EVENT".equals(message.kind) && message.event == EventType.BID_PLACED) {
                 BidDTO bid = GSON.fromJson(message.payload, BidDTO.class);
                 if (bid != null) {

@@ -3,17 +3,12 @@ package com.auction.client.controller;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.AuctionMapper;
+import com.auction.client.service.ClientAuctionService;
+import com.auction.common.protocol.dto.AuctionDTO;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.Auction;
-import com.auction.common.model.item.Item;
-import com.auction.common.model.user.Bidder;
 import com.auction.common.model.user.User;
-import com.auction.server.dao.impl.AuctionDaoImpl;
-import com.auction.server.dao.impl.BidDaoImpl;
-import com.auction.server.dao.impl.ItemDaoImpl;
-import com.auction.server.dao.impl.UserDaoImpl;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.fxml.FXML;
@@ -69,7 +64,7 @@ public class HomeController {
     private void initialize() {
         categoryCombo.getItems().addAll("Tất cả danh mục", "Điện tử", "Nghệ thuật", "Xe cộ");
         categoryCombo.getSelectionModel().selectFirst();
-        loadItemsFromDb();
+        loadItems();
         bindFilters();
         startCountdown();
         auctionFlow.sceneProperty().addListener((obs, oldScene, newScene) -> {
@@ -83,50 +78,17 @@ public class HomeController {
         setUserBlock(
                 (fullName != null && !fullName.isBlank()) ? fullName : "Demo User",
                 (role     != null && !role.isBlank())     ? role     : "BIDDER");
-        loadUserBalance(session);
+        balanceLabel.setText(formatVnd(session.getBalance()));
     }
 
-    private void loadUserBalance(UserSession session) {
-        double balance = 0.00000;
-        String userId = session.getUserId();
-        if (userId != null && !userId.isBlank()) {
-            try {
-                User user = new UserDaoImpl().findById(userId);
-                if (user instanceof Bidder bidder) {
-                    balance = bidder.getBalance();
-                }
-            } catch (DataAccessException ignored) {}
-        }
-        balanceLabel.setText(formatVnd(balance));
-    }
-
-    private void loadItemsFromDb() {
-        try {
-            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-            ItemDaoImpl    itemDao    = new ItemDaoImpl();
-            BidDaoImpl     bidDao     = new BidDaoImpl();
-            UserDaoImpl    userDao    = new UserDaoImpl();
-
-            List<Auction> auctions = auctionDao.findAll();
-            for (Auction auction : auctions) {
-                Item item = itemDao.findById(auction.getItemId());
-                if (item == null) continue;
-
-                int bidCount = bidDao.findByAuctionId(auction.getId()).size();
-
-                String leaderName = null;
-                if (auction.getCurrentWinnerId() != null) {
-                    User winner = userDao.findById(auction.getCurrentWinnerId());
-                    if (winner != null) leaderName = winner.getFullName();
-                }
-
-                AuctionItem ai = AuctionMapper.toAuctionItem(auction, item, bidCount, leaderName);
-                AuctionMapper.syncExpiredStatusIfNeeded(auction, ai.getStatus());
-                items.add(ai);
+    private void loadItems() {
+        ClientAuctionService.display(ClientAuctionService.list(false), auctions -> {
+            items.clear();
+            for (AuctionDTO auction : auctions) {
+                if (auction.item != null) items.add(AuctionMapper.toAuctionItem(auction));
             }
-        } catch (DataAccessException e) {
-            System.err.println("[HomeController] Không thể tải dữ liệu từ DB: " + e.getMessage());
-        }
+            applyFilters();
+        }, this::showWarning);
     }
 
     public void setUserBlock(String fullName, String role) {
@@ -288,17 +250,12 @@ public class HomeController {
 
     private void startCountdown() {
         countdown = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
-            boolean statusChanged = false;
+            boolean reachedDeadline = false;
             for (AuctionItem item : items) {
-                AuctionStatus before = item.getStatus();
-                item.tick();
-                if (item.getStatus() != before) {
-                    AuctionMapper.reconcileWithDb(item);
-                    statusChanged = item.getStatus() != before || statusChanged;
-                }
+                if (item.tick()) reachedDeadline = true;
             }
-            if (statusChanged && isFilterableSection()) {
-                applyFilters();
+            if (reachedDeadline && isFilterableSection()) {
+                loadItems();
             } else {
                 cards.forEach(AuctionCardController::refresh);
             }

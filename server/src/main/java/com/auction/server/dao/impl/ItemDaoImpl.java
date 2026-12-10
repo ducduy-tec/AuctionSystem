@@ -27,8 +27,15 @@ public class ItemDaoImpl implements ItemDao {
 
     @Override
     public void insert(Item item) throws DataAccessException {
-        try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
+            insert(conn, item);
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể thêm sản phẩm: " + item.getTitle(), e);
+        }
+    }
+
+    void insert(Connection conn, Item item) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
             ps.setString(1, item.getSellerId());
             ps.setString(2, item.getCategory());
             ps.setString(3, item.getTitle());
@@ -43,8 +50,6 @@ public class ItemDaoImpl implements ItemDao {
                     item.setId(String.valueOf(keys.getLong(1)));
                 }
             }
-        } catch (SQLException e) {
-            throw new DataAccessException("Không thể thêm sản phẩm: " + item.getTitle(), e);
         }
     }
 

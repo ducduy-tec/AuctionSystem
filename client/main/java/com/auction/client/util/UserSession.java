@@ -1,6 +1,7 @@
 package com.auction.client.util;
 
 import com.auction.client.websocket.AuctionWebSocketClient;
+import com.auction.common.protocol.dto.UserDTO;
 
 public final class UserSession {
 
@@ -10,6 +11,14 @@ public final class UserSession {
     private String username;
     private String fullName;
     private String role;
+    private double balance;
+
+    public static void login(UserDTO user) {
+        login(user.id, user.username, user.fullName, user.role);
+        getInstance().balance = user.balance;
+    }
+
+    public double getBalance() { return balance; }
 
     private UserSession() {}
 
@@ -38,6 +47,7 @@ public final class UserSession {
         s.username = null;
         s.fullName = null;
         s.role     = null;
+        s.balance  = 0;
     }
 
     public String getUserId()   { return userId; }

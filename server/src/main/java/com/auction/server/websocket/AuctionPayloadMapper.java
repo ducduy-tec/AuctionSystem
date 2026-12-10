@@ -2,10 +2,7 @@ package com.auction.server.websocket;
 
 import com.auction.common.model.Auction;
 import com.auction.common.model.BidTransaction;
-import com.auction.common.model.item.Art;
-import com.auction.common.model.item.Electronics;
 import com.auction.common.model.item.Item;
-import com.auction.common.model.item.Vehicle;
 import com.auction.common.model.user.User;
 import com.auction.common.protocol.dto.AuctionDTO;
 import com.auction.common.protocol.dto.BidDTO;
@@ -19,6 +16,7 @@ import com.auction.server.dao.impl.ItemDaoImpl;
 import java.time.ZoneId;
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.Map;
 
 final class AuctionPayloadMapper {
     private final ItemDao itemDao = new ItemDaoImpl();
@@ -31,10 +29,11 @@ final class AuctionPayloadMapper {
 
     AuctionDTO toDto(Auction auction) {
         AuctionDTO dto = new AuctionDTO();
+        dto.serverTime = System.currentTimeMillis();
         dto.id = auction.getId();
         Item item = itemDao.findById(auction.getItemId());
         if (item != null) {
-            dto.item = toDto(item);
+            dto.item = ItemDTO.fromItem(item);
         }
         dto.status = auction.getStatus().name();
         dto.currentPrice = auction.getCurrentPrice();
@@ -43,7 +42,7 @@ final class AuctionPayloadMapper {
         if (dto.leaderId != null) {
             User leader = userDao.findById(dto.leaderId);
             if (leader != null) {
-                dto.leaderName = leader.getUsername();
+                dto.leaderName = displayName(leader);
             }
         }
         ZoneId zone = ZoneId.systemDefault();
@@ -51,6 +50,19 @@ final class AuctionPayloadMapper {
         dto.endTime = auction.getEndTime().atZone(zone).toInstant().toEpochMilli();
         dto.bidCount = bidDao.countByAuctionId(auction.getId());
         return dto;
+    }
+
+    BidDTO[] history(String auctionId) {
+        Map<String, String> names = new HashMap<>();
+        return bidDao.findByAuctionId(auctionId).stream().map(bid -> {
+            String name = names.computeIfAbsent(bid.getBidderId(), id -> displayName(userDao.findById(id)));
+            return toDto(bid, name, null, false);
+        }).toArray(BidDTO[]::new);
+    }
+
+    static String displayName(User user) {
+        if (user == null) return "Ẩn danh";
+        return user.getFullName() == null || user.getFullName().isBlank() ? user.getUsername() : user.getFullName();
     }
 
     static BidDTO toDto(BidTransaction bid, String bidderName, LocalDateTime endTime, boolean extended) {
@@ -61,39 +73,9 @@ final class AuctionPayloadMapper {
         dto.bidderName = bidderName;
         dto.amount = bid.getBidAmount();
         dto.timestamp = bid.getBidTime().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-        dto.endTime = endTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        if (endTime != null) dto.endTime = endTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
         dto.extended = extended;
         return dto;
     }
 
-    private static ItemDTO toDto(Item item) {
-        ItemDTO dto = new ItemDTO();
-        dto.id = item.getId();
-        dto.type = item.getCategory();
-        dto.name = item.getTitle();
-        dto.description = item.getDescription();
-        dto.startingPrice = item.getStartingPrice();
-        dto.sellerId = item.getSellerId();
-        dto.attributes = new HashMap<>();
-        switch (item) {
-            case Art art -> {
-                dto.attributes.put("artist", art.getArtist());
-                dto.attributes.put("yearCreated", art.getYearCreated());
-                dto.attributes.put("medium", art.getMedium());
-            }
-            case Electronics electronics -> {
-                dto.attributes.put("brand", electronics.getBrand());
-                dto.attributes.put("model", electronics.getModel());
-                dto.attributes.put("warrantyMonths", electronics.getWarrantyMonths());
-            }
-            case Vehicle vehicle -> {
-                dto.attributes.put("make", vehicle.getMake());
-                dto.attributes.put("modelName", vehicle.getModelName());
-                dto.attributes.put("manufacturingYear", vehicle.getManufacturingYear());
-                dto.attributes.put("mileage", vehicle.getMileage());
-            }
-            default -> { }
-        }
-        return dto;
-    }
 }

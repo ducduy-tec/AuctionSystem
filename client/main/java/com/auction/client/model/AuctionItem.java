@@ -8,7 +8,6 @@ import java.util.Locale;
 
 public class AuctionItem {
     private static final NumberFormat VND = NumberFormat.getInstance(Locale.of("vi", "VN"));
-    private static final long DEFAULT_RUNNING_SECONDS = 2 * 3600L;
     public static final long PAYMENT_TIMEOUT_SECONDS = 5 * 60L;
 
     private final String id;
@@ -21,7 +20,6 @@ public class AuctionItem {
     private AuctionStatus status;
     private String leaderId;
     private String leaderName;
-    private long runningDurationSeconds = DEFAULT_RUNNING_SECONDS;
 
     public AuctionItem(String id, String name, String category, double currentHighestBid,
                        int bidCount, long remainingSeconds, AuctionStatus status, Color placeholderColor) {
@@ -33,10 +31,6 @@ public class AuctionItem {
         this.remainingSeconds = remainingSeconds;
         this.status = status;
         this.placeholderColor = placeholderColor;
-    }
-
-    public void setRunningDurationSeconds(long runningDurationSeconds) {
-        this.runningDurationSeconds = Math.max(0, runningDurationSeconds);
     }
 
     public String getId() {
@@ -79,35 +73,10 @@ public class AuctionItem {
         this.status = status;
     }
 
-    public void tick() {
-        if (status == AuctionStatus.OPEN) {
-            if (remainingSeconds > 0) {
-                remainingSeconds--;
-            }
-            if (remainingSeconds == 0) {
-                status = AuctionStatus.RUNNING;
-                remainingSeconds = runningDurationSeconds;
-            }
-            return;
-        }
-        if (status == AuctionStatus.RUNNING) {
-            if (remainingSeconds > 0) {
-                remainingSeconds--;
-            }
-            if (remainingSeconds == 0) {
-                status = AuctionStatus.FINISHED;
-                remainingSeconds = PAYMENT_TIMEOUT_SECONDS;
-            }
-            return;
-        }
-        if (status == AuctionStatus.FINISHED) {
-            if (remainingSeconds > 0) {
-                remainingSeconds--;
-            }
-            if (remainingSeconds == 0) {
-                status = AuctionStatus.CANCELLED;
-            }
-        }
+    public boolean tick() {
+        if (status.isSettled() || remainingSeconds <= 0) return false;
+        remainingSeconds--;
+        return remainingSeconds == 0;
     }
 
     public boolean isCurrentUserLeader() {

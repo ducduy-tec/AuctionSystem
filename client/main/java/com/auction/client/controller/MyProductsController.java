@@ -1,17 +1,16 @@
 package com.auction.client.controller;
 
 import com.auction.client.util.AuctionMapper;
+import com.auction.client.service.ClientAuctionService;
+import com.auction.common.protocol.dto.AuctionDTO;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
 import com.auction.common.model.item.Art;
 import com.auction.common.model.item.Electronics;
 import com.auction.common.model.item.Item;
 import com.auction.common.model.item.Vehicle;
-import com.auction.server.dao.impl.AuctionDaoImpl;
-import com.auction.server.dao.impl.ItemDaoImpl;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -64,6 +63,7 @@ public class MyProductsController {
     @FXML private Button homeNav;
 
     private final List<Auction>  myAuctions = new ArrayList<>();
+    private boolean creating;
     private final List<Item>     myItems    = new ArrayList<>();
 
     @FXML
@@ -71,7 +71,7 @@ public class MyProductsController {
         itemTypeCombo.getItems().addAll(TYPE_ELECTRONICS, TYPE_ART, TYPE_VEHICLE);
         itemTypeCombo.valueProperty().addListener((obs, oldVal, newVal) -> updateTypeFields(newVal));
         updateTypeFields(null);
-        loadFromDb();
+        loadProducts();
         renderMyProducts();
     }
 
@@ -97,6 +97,7 @@ public class MyProductsController {
 
     @FXML
     private void handleCreateItem() {
+        if (creating) return;
         String type        = itemTypeCombo.getValue();
         String title       = text(itemTitleField);
         String description = itemDescriptionField.getText() == null ? "" : itemDescriptionField.getText().trim();
@@ -140,52 +141,28 @@ public class MyProductsController {
             showCreateMessage(e.getMessage(), false); return;
         }
 
-        try {
-            ItemDaoImpl    itemDao    = new ItemDaoImpl();
-            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-            itemDao.insert(item);
-            Auction auction = new Auction(null, item.getId(), sellerId, price, 0.0, startTime, endTime);
-            auction.setStatus(startTime.isAfter(LocalDateTime.now())
-                    ? AuctionStatus.OPEN
-                    : AuctionStatus.RUNNING);
-            auctionDao.insert(auction);
-
-            myItems.add(item);
-            myAuctions.add(auction);
-
-        } catch (DataAccessException e) {
-            showCreateMessage("Lỗi lưu dữ liệu: " + e.getMessage(), false); return;
-        }
-
-        clearCreateForm();
-        showCreateMessage("Đã tạo sản phẩm \"" + title + "\".", true);
-        renderMyProducts();
+        creating = true;
+        ClientAuctionService.display(ClientAuctionService.create(item, startTime, endTime), created -> {
+            creating = false;
+            clearCreateForm();
+            showCreateMessage("Đã tạo sản phẩm " + title + ".", true);
+            loadProducts();
+        }, error -> {
+            creating = false;
+            showCreateMessage(error, false);
+        });
     }
 
-    private void loadFromDb() {
-        myItems.clear();
-        myAuctions.clear();
-
-        String sellerId = UserSession.getInstance().getUserId();
-        if (sellerId == null || sellerId.isBlank()) return;
-
-        try {
-            ItemDaoImpl    itemDao    = new ItemDaoImpl();
-            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-
-            List<Item>    items    = itemDao.findBySellerId(sellerId);
-            List<Auction> auctions = auctionDao.findAll();
-
-            for (Item item : items) {
-                Auction matched = auctions.stream()
-                        .filter(a -> a.getItemId().equals(item.getId()))
-                        .findFirst().orElse(null);
-                myItems.add(item);
-                myAuctions.add(matched);
+    private void loadProducts() {
+        ClientAuctionService.display(ClientAuctionService.list(true), products -> {
+            myItems.clear();
+            myAuctions.clear();
+            for (AuctionDTO product : products) {
+                myItems.add(product.item.toItem(product.item.sellerId));
+                myAuctions.add(product.id == null ? null : AuctionMapper.auction(product));
             }
-        } catch (DataAccessException e) {
-            System.err.println("[MyProductsController] Không thể tải sản phẩm: " + e.getMessage());
-        }
+            renderMyProducts();
+        }, error -> showCreateMessage(error, false));
     }
 
     private void renderMyProducts() {

@@ -5,5 +5,5 @@ public class UserDTO {
     public String username;
     public String fullName;
     public String role;    // "BIDDER" | "SELLER" | "ADMIN"
-    public long balance;
+    public double balance;
 }

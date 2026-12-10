@@ -3,6 +3,7 @@ package com.auction.server.dao.impl;
 import com.auction.common.exception.DataAccessException;
 import com.auction.common.exception.InvalidBidException;
 import com.auction.common.model.Auction;
+import com.auction.common.model.item.Item;
 import com.auction.common.model.AuctionStatus;
 import com.auction.common.model.BidTransaction;
 import com.auction.server.dao.AuctionDao;
@@ -35,10 +36,60 @@ public class AuctionDaoImpl implements AuctionDao {
             WHERE id = ? AND status = ? AND julianday(end_time) = julianday(?)
             """;
 
+    public Auction createWithItem(Item item, LocalDateTime start, LocalDateTime end) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                new ItemDaoImpl().insert(conn, item);
+                Auction auction = new Auction(null, item.getId(), item.getSellerId(), item.getStartingPrice(), 0, start, end);
+                auction.setStatus(start.isAfter(LocalDateTime.now()) ? AuctionStatus.OPEN : AuctionStatus.RUNNING);
+                insert(conn, auction);
+                conn.commit();
+                return auction;
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể lưu sản phẩm và phiên đấu giá.", e);
+        }
+    }
+
+    public void deleteWithItem(Auction auction) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
+            conn.setAutoCommit(false);
+            try (PreparedStatement bids = conn.prepareStatement("DELETE FROM bids WHERE auction_id = ?");
+                 PreparedStatement auctions = conn.prepareStatement(DELETE_SQL);
+                 PreparedStatement items = conn.prepareStatement(
+                         "DELETE FROM items WHERE id = ? AND NOT EXISTS (SELECT 1 FROM auctions WHERE item_id = items.id)")) {
+                bids.setString(1, auction.getId());
+                bids.executeUpdate();
+                auctions.setString(1, auction.getId());
+                auctions.executeUpdate();
+                items.setString(1, auction.getItemId());
+                items.executeUpdate();
+                conn.commit();
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể xóa phiên đấu giá.", e);
+        }
+    }
+
     @Override
     public void insert(Auction auction) throws DataAccessException {
-        try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
+            insert(conn, auction);
+        } catch (SQLException e) {
+            throw new DataAccessException(
+                    "Không thể thêm phiên đấu giá cho sản phẩm id = " + auction.getItemId(), e);
+        }
+    }
+
+    void insert(Connection conn, Auction auction) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(INSERT_SQL)) {
             fillParameters(ps, auction);
             ps.executeUpdate();
 
@@ -48,9 +99,6 @@ public class AuctionDaoImpl implements AuctionDao {
                     auction.setId(String.valueOf(keys.getLong(1)));
                 }
             }
-        } catch (SQLException e) {
-            throw new DataAccessException(
-                    "Không thể thêm phiên đấu giá cho sản phẩm id = " + auction.getItemId(), e);
         }
     }
 

@@ -3,6 +3,7 @@ package com.auction.client.controller;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.AuctionMapper;
+import com.auction.client.service.ClientAuctionService;
 import com.auction.client.util.SceneNavigator;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -42,6 +43,13 @@ public class AuctionDetailController {
     }
 
     public void show(AuctionItem item) {
+        render(item);
+        ClientAuctionService.display(ClientAuctionService.get(item.getId()), dto -> {
+            if (itemNameLabel.getScene() != null && dto.item != null) render(AuctionMapper.toAuctionItem(dto));
+        }, error -> SceneNavigator.showInfo("Phiên đấu giá", error));
+    }
+
+    private void render(AuctionItem item) {
         stopCountdown();
         this.item = item;
         itemNameTopLabel.setText(item.getName());
@@ -89,10 +97,10 @@ public class AuctionDetailController {
                 stopCountdown();
                 return;
             }
-            AuctionStatus before = item.getStatus();
-            item.tick();
-            if (item.getStatus() != before) {
-                AuctionMapper.reconcileWithDb(item);
+            if (item.tick()) {
+                ClientAuctionService.display(ClientAuctionService.get(item.getId()), dto -> {
+                    if (itemNameLabel.getScene() != null && dto.item != null) render(AuctionMapper.toAuctionItem(dto));
+                }, error -> SceneNavigator.showInfo("Phiên đấu giá", error));
             }
             refreshDynamicState();
             if (item.getStatus() == AuctionStatus.PAID || item.getStatus() == AuctionStatus.CANCELLED) {
@@ -112,11 +120,16 @@ public class AuctionDetailController {
 
     @FXML
     private void handlePay() {
-        if (AuctionMapper.completePayment(item)) {
-            stopCountdown();
+        payButton.setDisable(true);
+        ClientAuctionService.display(ClientAuctionService.pay(item.getId()), result -> {
+            item.setStatus(AuctionStatus.PAID);
+            payButton.setDisable(false);
             refreshDynamicState();
             SceneNavigator.showInfo("Thanh toán", "Thanh toán thành công!");
-        }
+        }, error -> {
+            payButton.setDisable(false);
+            SceneNavigator.showInfo("Thanh toán", error);
+        });
     }
 
     @FXML

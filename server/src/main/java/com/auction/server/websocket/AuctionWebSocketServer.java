@@ -4,6 +4,19 @@ import com.auction.common.exception.AuctionClosedException;
 import com.auction.common.exception.AuthenticationException;
 import com.auction.common.exception.InvalidBidException;
 import com.auction.common.model.Auction;
+import com.auction.common.model.AuctionStatus;
+import com.auction.common.model.item.Item;
+import com.auction.common.model.user.Admin;
+import com.auction.common.model.user.Seller;
+import com.auction.common.protocol.dto.ItemDTO;
+import com.auction.common.protocol.dto.AuctionDTO;
+import com.auction.server.dao.impl.AuctionDaoImpl;
+import com.auction.server.dao.impl.ItemDaoImpl;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Map;
+import java.util.HashMap;
 import com.auction.common.model.user.Bidder;
 import com.auction.common.model.user.User;
 import com.auction.common.protocol.Action;
@@ -50,6 +63,8 @@ public final class AuctionWebSocketServer extends WebSocketServer {
 
     private final CompletableFuture<Void> startup = new CompletableFuture<>();
     private final Gson gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
+    private final AuctionDaoImpl auctions = new AuctionDaoImpl();
+    private final ItemDaoImpl items = new ItemDaoImpl();
     private final AuctionService auctionService = new AuctionService();
     private final UserDao userDao = new UserDaoImpl();
     private final AuctionPayloadMapper mapper = new AuctionPayloadMapper(userDao);
@@ -146,29 +161,77 @@ public final class AuctionWebSocketServer extends WebSocketServer {
         }
         send(connection, gson.toJson(response));
         if (response.action == Action.PLACE_BID && "OK".equals(response.status)) {
-            broadcastBid(response.payload);
+            broadcast(EventType.BID_PLACED, response.payload.getAsJsonObject().get("auctionId").getAsString(), response.payload);
         }
     }
 
     private JsonElement handle(Session session, Message request) {
         return switch (request.action) {
             case PING -> new JsonObject();
+            case REGISTER -> gson.toJsonTree(register(session, requireObject(request.payload)));
             case LOGIN -> gson.toJsonTree(login(session, requireObject(request.payload)));
             case LOGOUT -> {
-                session.bidder = null;
+                session.user = null;
                 yield new JsonObject();
             }
             case LIST_AUCTIONS -> gson.toJsonTree(auctionService.getAllAuctions().stream()
-                    .map(mapper::toDto).toList());
+                    .map(this::reconcile).map(mapper::toDto).toList());
             case GET_AUCTION -> gson.toJsonTree(mapper.toDto(findAuction(auctionId(request.payload))));
             case SUBSCRIBE -> {
                 Auction auction = findAuction(auctionId(request.payload));
-                JsonElement snapshot = gson.toJsonTree(mapper.toDto(auction));
+                AuctionDTO snapshot = mapper.toDto(auction);
+                snapshot.history = mapper.history(auction.getId());
                 session.subscriptions.add(auction.getId());
-                yield snapshot;
+                yield gson.toJsonTree(snapshot);
             }
             case UNSUBSCRIBE -> {
                 session.subscriptions.remove(auctionId(request.payload));
+                yield new JsonObject();
+            }
+            case LIST_MY_ITEMS -> {
+                User seller = requireRole(session, "SELLER");
+                Map<String, Auction> byItem = new HashMap<>();
+                for (Auction auction : auctions.findAll()) {
+                    if (seller.getId().equals(auction.getSellerId())) byItem.putIfAbsent(auction.getItemId(), auction);
+                }
+                yield gson.toJsonTree(items.findBySellerId(seller.getId()).stream().map(item -> {
+                    Auction auction = byItem.get(item.getId());
+                    if (auction != null) return mapper.toDto(reconcile(auction));
+                    AuctionDTO product = new AuctionDTO();
+                    product.item = ItemDTO.fromItem(item);
+                    return product;
+                }).toList());
+            }
+            case CREATE_AUCTION -> {
+                User seller = requireRole(session, "SELLER");
+                JsonObject data = requireObject(request.payload);
+                ItemDTO dto = gson.fromJson(requireObject(data.get("item")), ItemDTO.class);
+                Item item = dto.toItem(seller.getId());
+                LocalDateTime start = timestamp(data, "startTime");
+                LocalDateTime end = timestamp(data, "endTime");
+                if (!end.isAfter(start) || !end.isAfter(LocalDateTime.now())) {
+                    throw new IllegalArgumentException("Thời gian kết thúc không hợp lệ.");
+                }
+                yield gson.toJsonTree(mapper.toDto(auctions.createWithItem(item, start, end)));
+            }
+            case CANCEL_AUCTION, DELETE_AUCTION, PAY_AUCTION -> {
+                boolean payment = request.action == Action.PAY_AUCTION;
+                User actor = requireRole(session, payment ? "BIDDER" : "ADMIN");
+                Auction auction = findAuction(auctionId(request.payload));
+                if (payment && !actor.getId().equals(auction.getCurrentWinnerId())) {
+                    throw new RequestException(ErrorCode.UNAUTHORIZED, "Chỉ người thắng mới được thanh toán.");
+                }
+                if (request.action == Action.DELETE_AUCTION) {
+                    auctions.deleteWithItem(auction);
+                    auction.setStatus(AuctionStatus.CANCELED);
+                } else {
+                    if (payment ? auction.getStatus() != AuctionStatus.FINISHED
+                            : auction.getStatus() != AuctionStatus.OPEN && auction.getStatus() != AuctionStatus.RUNNING) {
+                        throw new AuctionClosedException("Trạng thái phiên không cho phép thao tác này.");
+                    }
+                    changeStatus(auction, payment ? AuctionStatus.PAID : AuctionStatus.CANCELED);
+                }
+                publishStatus(auction);
                 yield new JsonObject();
             }
             case PLACE_BID -> gson.toJsonTree(placeBid(session, requireObject(request.payload)));
@@ -176,31 +239,72 @@ public final class AuctionWebSocketServer extends WebSocketServer {
         };
     }
 
+    private UserDTO register(Session session, JsonObject data) {
+        String username = requireString(data, "username").trim();
+        String password = requireString(data, "password", true);
+        String email = requireString(data, "email").trim();
+        String role = requireString(data, "role");
+        if (password.length() < 6 || !email.contains("@")) throw new IllegalArgumentException("Email hoặc mật khẩu không hợp lệ.");
+        if ("admin".equalsIgnoreCase(username) || userDao.findByUsername(username) != null) {
+            throw new IllegalArgumentException("Tên đăng nhập đã được sử dụng.");
+        }
+        String hash = PasswordUtil.hash(password);
+        User user = switch (role) {
+            case "SELLER" -> new Seller(null, username, hash, username, email, "");
+            case "BIDDER" -> new Bidder(null, username, hash, username, email, 0, "");
+            default -> throw new IllegalArgumentException("Vai trò không hợp lệ.");
+        };
+        userDao.insert(user);
+        return authenticate(session, user);
+    }
+
+    private static User requireRole(Session session, String role) {
+        if (session.user == null || !role.equals(session.user.getRole())) {
+            throw new RequestException(ErrorCode.UNAUTHORIZED, "Tài khoản không có quyền thực hiện thao tác.");
+        }
+        return session.user;
+    }
+
+    private static LocalDateTime timestamp(JsonObject data, String key) {
+        JsonElement value = data.get(key);
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+            throw new IllegalArgumentException("Thiếu thời gian " + key);
+        }
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(value.getAsLong()), ZoneId.systemDefault());
+    }
+
     private UserDTO login(Session session, JsonObject payload) {
         String username = requireString(payload, "username").trim();
         String password = requireString(payload, "password", true);
         User user = userDao.findByUsername(username);
+        String initialPassword = System.getenv("AUCTION_ADMIN_PASSWORD");
+        if (user == null && "admin".equals(username) && initialPassword != null && !initialPassword.isBlank()
+                && MessageDigest.isEqual(initialPassword.getBytes(StandardCharsets.UTF_8), password.getBytes(StandardCharsets.UTF_8))) {
+            user = new Admin(null, username, PasswordUtil.hash(password), "Admin", "", 1);
+            userDao.insert(user);
+        }
         byte[] inputHash = PasswordUtil.hash(password).getBytes(StandardCharsets.UTF_8);
         if (user == null || !MessageDigest.isEqual(inputHash, user.getPasswordHash().getBytes(StandardCharsets.UTF_8))) {
             throw new AuthenticationException("Tên đăng nhập hoặc mật khẩu không đúng.");
         }
+        return authenticate(session, user);
+    }
+
+    private UserDTO authenticate(Session session, User user) {
+        session.user = user;
         UserDTO result = new UserDTO();
         result.id = user.getId();
         result.username = user.getUsername();
         result.fullName = user.getFullName();
         result.role = user.getRole();
-        session.bidder = null;
         if (user instanceof Bidder bidder) {
-            result.balance = (long) bidder.getBalance();
-            session.bidder = bidder;
+            result.balance = bidder.getBalance();
         }
         return result;
     }
 
     private BidDTO placeBid(Session session, JsonObject payload) {
-        if (session.bidder == null) {
-            throw new RequestException(ErrorCode.UNAUTHORIZED, "Cần đăng nhập bằng tài khoản người đấu giá.");
-        }
+        User bidder = requireRole(session, "BIDDER");
         String id = auctionId(payload);
         JsonElement amount = payload.get("amount");
         if (amount == null || !amount.isJsonPrimitive() || !amount.getAsJsonPrimitive().isNumber()) {
@@ -208,16 +312,19 @@ public final class AuctionWebSocketServer extends WebSocketServer {
         }
         findAuction(id);
         AuctionService.PlacedBid placed = auctionService.placeBidWithDeadline(
-                id, session.bidder.getId(), amount.getAsDouble());
+                id, bidder.getId(), amount.getAsDouble());
         return AuctionPayloadMapper.toDto(
-                placed.bid(), session.bidder.getUsername(), placed.endTime(), placed.extended());
+                placed.bid(), AuctionPayloadMapper.displayName(bidder), placed.endTime(), placed.extended());
     }
 
-    private void broadcastBid(JsonElement payload) {
-        String auctionId = payload.getAsJsonObject().get("auctionId").getAsString();
+    private void publishStatus(Auction auction) {
+        broadcast(EventType.AUCTION_STATUS_CHANGED, auction.getId(), gson.toJsonTree(mapper.toDto(auction)));
+    }
+
+    private void broadcast(EventType type, String auctionId, JsonElement payload) {
         Message event = new Message();
         event.kind = "EVENT";
-        event.event = EventType.BID_PLACED;
+        event.event = type;
         event.payload = payload;
         String message = gson.toJson(event);
         for (WebSocket subscriber : getConnections()) {
@@ -230,10 +337,28 @@ public final class AuctionWebSocketServer extends WebSocketServer {
 
     private Auction findAuction(String id) {
         try {
-            return auctionService.getAuctionById(id);
+            return reconcile(auctionService.getAuctionById(id));
         } catch (IllegalArgumentException e) {
             throw new RequestException(ErrorCode.NOT_FOUND, e.getMessage());
         }
+    }
+
+    private Auction reconcile(Auction auction) {
+        LocalDateTime now = LocalDateTime.now();
+        AuctionStatus status = auction.getStatus();
+        if (status == AuctionStatus.OPEN && !now.isBefore(auction.getStartTime())) status = AuctionStatus.RUNNING;
+        if (status == AuctionStatus.RUNNING && !now.isBefore(auction.getEndTime())) status = AuctionStatus.FINISHED;
+        if (status == AuctionStatus.FINISHED && !now.isBefore(auction.getEndTime().plusMinutes(5))) status = AuctionStatus.CANCELED;
+        if (status != auction.getStatus()) {
+            changeStatus(auction, status);
+            publishStatus(auction);
+        }
+        return auction;
+    }
+
+    private void changeStatus(Auction auction, AuctionStatus status) {
+        if (!auctions.updateStatus(auction, status)) throw new IllegalArgumentException("Phiên đã thay đổi, hãy tải lại.");
+        auction.setStatus(status);
     }
 
     private static String auctionId(JsonElement data) {
@@ -279,7 +404,7 @@ public final class AuctionWebSocketServer extends WebSocketServer {
 
     private static final class Session {
         private final Set<String> subscriptions = new HashSet<>();
-        private Bidder bidder;
+        private User user;
     }
 
     private static final class RequestException extends RuntimeException {

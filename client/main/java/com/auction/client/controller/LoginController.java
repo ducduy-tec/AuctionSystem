@@ -2,8 +2,7 @@ package com.auction.client.controller;
 
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.client.websocket.AuctionWebSocketClient;
-import javafx.application.Platform;
+import com.auction.client.service.ClientAuctionService;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -34,38 +33,26 @@ public class LoginController {
             return;
         }
 
-        if ("admin".equals(username) && "admin".equals(password)) {
-            AuctionWebSocketClient.shared().disconnect();
-            UserSession.login("admin", "Admin", "ADMIN");
-            SceneNavigator.goAdmin(loginButton);
-            return;
-        }
-
         loginButton.setDisable(true);
-        AuctionWebSocketClient.shared().login(username, password).whenComplete((user, error) ->
-                Platform.runLater(() -> {
-                    loginButton.setDisable(false);
-                    if (loginButton.getScene() == null) {
-                        AuctionWebSocketClient.shared().disconnect();
-                        return;
-                    }
-                    if (error != null) {
-                        showError(AuctionWebSocketClient.describeError(error));
-                        return;
-                    }
-                    passwordField.clear();
-                    UserSession.login(user.id, user.username, user.fullName, user.role);
-                    try {
-                        if (UserSession.getInstance().isAdmin()) {
-                            SceneNavigator.goAdmin(loginButton);
-                        } else {
-                            SceneNavigator.goHome(loginButton);
-                        }
-                    } catch (IOException e) {
-                        UserSession.logout();
-                        showError("Không thể mở giao diện sau khi đăng nhập.");
-                    }
-                }));
+        ClientAuctionService.display(ClientAuctionService.login(username, password), user -> {
+            loginButton.setDisable(false);
+            if (loginButton.getScene() == null) {
+                UserSession.logout();
+                return;
+            }
+            passwordField.clear();
+            UserSession.login(user);
+            try {
+                if (UserSession.getInstance().isAdmin()) SceneNavigator.goAdmin(loginButton);
+                else SceneNavigator.goHome(loginButton);
+            } catch (IOException e) {
+                UserSession.logout();
+                showError("Không thể mở giao diện sau khi đăng nhập.");
+            }
+        }, error -> {
+            loginButton.setDisable(false);
+            showError(error);
+        });
     }
 
     @FXML

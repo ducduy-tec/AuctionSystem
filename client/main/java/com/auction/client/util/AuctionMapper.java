@@ -1,11 +1,11 @@
 package com.auction.client.util;
 
-import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.Auction;
-import com.auction.common.model.item.Item;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
-import com.auction.server.dao.impl.AuctionDaoImpl;
+import com.auction.common.protocol.dto.AuctionDTO;
+import java.time.Instant;
+import java.time.ZoneId;
 
 import javafx.scene.paint.Color;
 
@@ -16,16 +16,42 @@ public final class AuctionMapper {
 
     public static final Duration PAYMENT_GRACE = Duration.ofMinutes(5);
 
-    public static void reconcileWithDb(AuctionItem item) {
-        if (item == null) return;
-        try {
-            Auction auction = new AuctionDaoImpl().findById(item.getId());
-            if (auction == null) return;
-            AuctionStatus resolved = resolveStatus(auction);
-            item.setStatus(resolved);
-            item.setRemainingSeconds(resolveRemainingSeconds(auction, resolved, LocalDateTime.now()));
-            syncExpiredStatusIfNeeded(auction, resolved);
-        } catch (DataAccessException ignored) {}
+    public static LocalDateTime fromEpoch(long timestamp) {
+        return LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault());
+    }
+
+    public static Auction auction(AuctionDTO dto) {
+        Auction auction = new Auction();
+        auction.setId(dto.id);
+        auction.setStatus(com.auction.common.model.AuctionStatus.valueOf(dto.status));
+        auction.setStartTime(fromEpoch(dto.startTime));
+        auction.setEndTime(fromEpoch(dto.endTime));
+        auction.setCurrentWinnerId(dto.leaderId);
+        auction.setCurrentPrice(dto.currentPrice);
+        return auction;
+    }
+
+    public static AuctionItem toAuctionItem(AuctionDTO dto) {
+        AuctionStatus status = mapStatus(com.auction.common.model.AuctionStatus.valueOf(dto.status));
+        long deadline = switch (status) {
+            case OPEN -> dto.startTime;
+            case RUNNING -> dto.endTime;
+            case FINISHED -> dto.endTime + PAYMENT_GRACE.toMillis();
+            default -> 0;
+        };
+        long now = dto.serverTime == 0 ? System.currentTimeMillis() : dto.serverTime;
+        long seconds = deadline == 0 ? 0 : Math.max(1, Math.ceilDiv(deadline - now, 1000L));
+        String category = switch (dto.item.type) {
+            case "ELECTRONICS" -> "Điện tử";
+            case "ART" -> "Nghệ thuật";
+            case "VEHICLE" -> "Xe cộ";
+            default -> dto.item.type;
+        };
+        AuctionItem item = new AuctionItem(dto.id, dto.item.name, category, dto.currentPrice,
+                dto.bidCount, seconds, status, colorFor(dto.item.id));
+        item.setLeaderId(dto.leaderId);
+        item.setLeaderName(dto.leaderName);
+        return item;
     }
 
     private static final Color[] PALETTE = {
@@ -36,123 +62,6 @@ public final class AuctionMapper {
 
     private AuctionMapper() {}
 
-    public static AuctionItem toAuctionItem(Auction auction, Item item, int bidCount, String leaderName) {
-        String category = switch (item.getCategory()) {
-            case "ELECTRONICS" -> "Điện tử";
-            case "ART"         -> "Nghệ thuật";
-            case "VEHICLE"     -> "Xe cộ";
-            default            -> item.getCategory();
-        };
-
-        AuctionStatus clientStatus = resolveStatus(auction);
-
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime startTime = auction.getStartTime();
-        LocalDateTime endTime = auction.getEndTime();
-        long remainingSeconds = resolveRemainingSeconds(auction, clientStatus, now);
-        long runningDurationSeconds = (startTime != null && endTime != null && endTime.isAfter(startTime))
-                ? Duration.between(startTime, endTime).getSeconds()
-                : 0;
-
-        Color color = colorFor(item.getId());
-
-        AuctionItem ai = new AuctionItem(
-                auction.getId(),
-                item.getTitle(),
-                category,
-                auction.getCurrentPrice(),
-                bidCount,
-                remainingSeconds,
-                clientStatus,
-                color
-        );
-        if (runningDurationSeconds > 0) {
-            ai.setRunningDurationSeconds(runningDurationSeconds);
-        }
-        ai.setLeaderId(auction.getCurrentWinnerId());
-        if (leaderName != null) ai.setLeaderName(leaderName);
-        return ai;
-    }
-
-    public static AuctionStatus resolveStatus(Auction auction) {
-        AuctionStatus mapped = mapStatus(auction.getStatus());
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime startTime = auction.getStartTime();
-        LocalDateTime endTime = auction.getEndTime();
-        if (mapped == AuctionStatus.OPEN) {
-            if (startTime != null && startTime.isAfter(now)) return AuctionStatus.OPEN;
-            if (endTime != null && endTime.isAfter(now)) return AuctionStatus.RUNNING;
-            return (endTime == null || endTime.plus(PAYMENT_GRACE).isAfter(now))
-                    ? AuctionStatus.FINISHED
-                    : AuctionStatus.CANCELLED;
-        }
-        if (mapped == AuctionStatus.RUNNING) {
-            if (endTime != null && endTime.isAfter(now)) return AuctionStatus.RUNNING;
-            return (endTime == null || endTime.plus(PAYMENT_GRACE).isAfter(now))
-                    ? AuctionStatus.FINISHED
-                    : AuctionStatus.CANCELLED;
-        }
-        if (mapped == AuctionStatus.FINISHED) {
-            return (endTime == null || endTime.plus(PAYMENT_GRACE).isAfter(now))
-                    ? AuctionStatus.FINISHED
-                    : AuctionStatus.CANCELLED;
-        }
-        return mapped;
-    }
-
-    public static long resolveRemainingSeconds(Auction auction, AuctionStatus status, LocalDateTime now) {
-        if (status == AuctionStatus.OPEN && auction.getStartTime() != null && auction.getStartTime().isAfter(now)) {
-            return Duration.between(now, auction.getStartTime()).getSeconds();
-        }
-        if (status == AuctionStatus.RUNNING && auction.getEndTime() != null && auction.getEndTime().isAfter(now)) {
-            return Duration.between(now, auction.getEndTime()).getSeconds();
-        }
-        if (status == AuctionStatus.FINISHED) {
-            if (auction.getEndTime() == null) return AuctionItem.PAYMENT_TIMEOUT_SECONDS;
-            LocalDateTime deadline = auction.getEndTime().plus(PAYMENT_GRACE);
-            return deadline.isAfter(now) ? Duration.between(now, deadline).getSeconds() : 0;
-        }
-        return 0;
-    }
-
-    public static boolean updateStatusInDb(String auctionId, AuctionStatus newStatus) {
-        if (auctionId == null || auctionId.isBlank() || newStatus == null) return false;
-        try {
-            AuctionDaoImpl dao = new AuctionDaoImpl();
-            Auction auction = dao.findById(auctionId);
-            if (auction == null) return true;
-            com.auction.common.model.AuctionStatus target = toCommonStatus(newStatus);
-            return auction.getStatus() == target || dao.updateStatus(auction, target);
-        } catch (DataAccessException e) {
-            return false;
-        }
-    }
-
-    public static boolean completePayment(AuctionItem item) {
-        if (item == null || item.getStatus() != AuctionStatus.FINISHED || !item.isCurrentUserLeader()) {
-            return false;
-        }
-        if (!updateStatusInDb(item.getId(), AuctionStatus.PAID)) {
-            return false;
-        }
-        item.setStatus(AuctionStatus.PAID);
-        return true;
-    }
-
-    public static boolean syncExpiredStatusIfNeeded(Auction auction, AuctionStatus resolvedStatus) {
-        if (auction == null || resolvedStatus == null) return false;
-        com.auction.common.model.AuctionStatus target = toCommonStatus(resolvedStatus);
-        if (auction.getStatus() == target) return true;
-        try {
-            if (new AuctionDaoImpl().updateStatus(auction, target)) {
-                auction.setStatus(target);
-                return true;
-            }
-        } catch (DataAccessException ignored) {
-        }
-        return false;
-    }
-
     public static AuctionStatus mapStatus(com.auction.common.model.AuctionStatus s) {
         if (s == null) return AuctionStatus.OPEN;
         return switch (s) {
@@ -161,17 +70,6 @@ public final class AuctionMapper {
             case FINISHED -> AuctionStatus.FINISHED;
             case PAID     -> AuctionStatus.PAID;
             case CANCELED -> AuctionStatus.CANCELLED;
-        };
-    }
-
-    public static com.auction.common.model.AuctionStatus toCommonStatus(AuctionStatus s) {
-        if (s == null) return com.auction.common.model.AuctionStatus.OPEN;
-        return switch (s) {
-            case OPEN      -> com.auction.common.model.AuctionStatus.OPEN;
-            case RUNNING   -> com.auction.common.model.AuctionStatus.RUNNING;
-            case FINISHED  -> com.auction.common.model.AuctionStatus.FINISHED;
-            case PAID      -> com.auction.common.model.AuctionStatus.PAID;
-            case CANCELLED -> com.auction.common.model.AuctionStatus.CANCELED;
         };
     }
 

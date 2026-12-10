@@ -1,15 +1,8 @@
 package com.auction.client.controller;
 
-import com.auction.common.util.PasswordUtil;
+import com.auction.client.service.ClientAuctionService;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.client.websocket.AuctionWebSocketClient;
-import com.auction.common.exception.DataAccessException;
-import com.auction.common.model.user.Bidder;
-import com.auction.common.model.user.Seller;
-import com.auction.common.model.user.User;
-import com.auction.server.dao.impl.UserDaoImpl;
-import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -87,44 +80,23 @@ public class SignupController {
             showError("Mật khẩu xác nhận không khớp."); return;
         }
 
-        try {
-            UserDaoImpl dao = new UserDaoImpl();
-            if (dao.findByUsername(username) != null) {
-                showError("Tên đăng nhập đã tồn tại.");
-                return;
-            }
-            String hash = PasswordUtil.hash(password);
-            User newUser = role.equals("SELLER")
-                    ? new Seller(null, username, hash, username, email, "")
-                    : new Bidder(null, username, hash, username, email, 0.0, "");
-            dao.insert(newUser);
-            signInAfterSignup(username, password);
-        } catch (DataAccessException e) {
-            showError("Lỗi: " + e.getMessage());
-        }
-    }
-
-    private void signInAfterSignup(String username, String password) {
         signupButton.setDisable(true);
         signingIn = true;
-        AuctionWebSocketClient.shared().login(username, password).whenComplete((user, error) ->
-                Platform.runLater(() -> {
-                    signingIn = false;
-                    passwordField.clear();
-                    confirmPasswordField.clear();
-                    if (error != null) {
-                        showError("Tài khoản đã được tạo. Hãy quay lại màn hình đăng nhập. "
-                                + AuctionWebSocketClient.describeError(error));
-                        return;
-                    }
-                    UserSession.login(user.id, user.username, user.fullName, user.role);
-                    try {
-                        SceneNavigator.goHome(signupButton);
-                    } catch (IOException e) {
-                        UserSession.logout();
-                        showError("Tài khoản đã được tạo. Hãy quay lại màn hình đăng nhập.");
-                    }
-                }));
+        ClientAuctionService.display(ClientAuctionService.register(username, password, email, role), user -> {
+            signingIn = false;
+            UserSession.login(user);
+            try {
+                SceneNavigator.goHome(signupButton);
+            } catch (IOException e) {
+                UserSession.logout();
+                signupButton.setDisable(false);
+                showError("Tài khoản đã tạo. Hãy quay lại đăng nhập.");
+            }
+        }, error -> {
+            signingIn = false;
+            signupButton.setDisable(false);
+            showError(error);
+        });
     }
 
     @FXML private void handleLogin() throws IOException {
