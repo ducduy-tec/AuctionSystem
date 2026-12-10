@@ -57,6 +57,14 @@
          <children>
             <HBox alignment="CENTER" spacing="10.0">
                <children>
+                  <TextField fx:id="autoBidMaxField" promptText="Auto bid tối đa" styleClass="bid-field" />
+                  <TextField fx:id="autoBidIncrementField" promptText="Bước tăng auto bid" styleClass="bid-field" />
+                  <Button fx:id="enableAutoBidButton" mnemonicParsing="false" onAction="#onEnableAutoBid" styleClass="place-bid-button" text="Bật auto bid" />
+                  <Button fx:id="disableAutoBidButton" mnemonicParsing="false" onAction="#onDisableAutoBid" styleClass="step-button" text="Tắt" />
+               </children>
+            </HBox>
+            <HBox alignment="CENTER" spacing="10.0">
+               <children>
                   <Button fx:id="plus10kButton" mnemonicParsing="false" onAction="#onAdd10k" styleClass="step-button" text="+10.000" />
                   <Button fx:id="plus50kButton" mnemonicParsing="false" onAction="#onAdd50k" styleClass="step-button" text="+50.000" />
                   <Button fx:id="plus100kButton" mnemonicParsing="false" onAction="#onAdd100k" styleClass="step-button" text="+100.000" />
