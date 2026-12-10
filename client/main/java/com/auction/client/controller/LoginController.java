@@ -2,7 +2,8 @@ package com.auction.client.controller;
 
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.client.service.ClientAuctionService;
+import com.auction.client.util.FxRequests;
+import com.auction.client.service.UserService;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -34,7 +35,7 @@ public class LoginController {
         }
 
         loginButton.setDisable(true);
-        ClientAuctionService.display(ClientAuctionService.login(username, password), user -> {
+        FxRequests.display(UserService.login(username, password), user -> {
             loginButton.setDisable(false);
             if (loginButton.getScene() == null) {
                 UserSession.logout();

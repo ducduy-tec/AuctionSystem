@@ -8,6 +8,10 @@ CREATE TABLE IF NOT EXISTS users (
     extra_info    TEXT
 );
 
+CREATE TABLE IF NOT EXISTS banned_users (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS items (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     seller_id      INTEGER NOT NULL,

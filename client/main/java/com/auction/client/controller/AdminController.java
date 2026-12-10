@@ -3,7 +3,8 @@ package com.auction.client.controller;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.AuctionMapper;
-import com.auction.client.service.ClientAuctionService;
+import com.auction.client.service.AuctionService;
+import com.auction.client.util.FxRequests;
 import com.auction.common.protocol.dto.AuctionDTO;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
@@ -47,7 +48,7 @@ public class AdminController {
     }
 
     private void loadAuctions() {
-        ClientAuctionService.display(ClientAuctionService.list(false), auctions -> {
+        FxRequests.display(AuctionService.list(), auctions -> {
             allItems.clear();
             for (AuctionDTO auction : auctions) {
                 if (auction.item != null) allItems.add(AuctionMapper.toAuctionItem(auction));
@@ -191,7 +192,7 @@ public class AdminController {
                         + "Hành động này không thể hoàn tác.");
         if (!confirmed) return;
 
-        ClientAuctionService.display(ClientAuctionService.cancel(item.getId()), result -> loadAuctions(), AdminController::showError);
+        FxRequests.display(AuctionService.cancel(item.getId()), result -> loadAuctions(), AdminController::showError);
     }
 
     private void handleDelete(AuctionItem item) {
@@ -201,7 +202,7 @@ public class AdminController {
                         + "Phiên đấu giá liên quan cũng sẽ bị xóa.");
         if (!confirmed) return;
 
-        ClientAuctionService.display(ClientAuctionService.delete(item.getId()), result -> loadAuctions(), AdminController::showError);
+        FxRequests.display(AuctionService.delete(item.getId()), result -> loadAuctions(), AdminController::showError);
     }
 
     private static boolean confirm(String title, String message) {

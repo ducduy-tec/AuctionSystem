@@ -15,7 +15,10 @@ import java.util.Set;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.AuctionMapper;
-import com.auction.client.service.ClientAuctionService;
+import com.auction.client.service.AuctionService;
+import com.auction.client.websocket.AuctionWebSocketClient;
+import com.auction.client.service.BidService;
+import com.auction.client.util.FxRequests;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
 import com.auction.common.model.Auction;
@@ -110,14 +113,14 @@ public class AuctionRoomController {
 
     private void subscribeToRoom(String auctionId) {
         int generation = roomGeneration;
-        Runnable listener = ClientAuctionService.onBid(bid -> {
+        Runnable listener = BidService.onBid(bid -> {
             if (auctionId.equals(bid.auctionId)) dispatchRoomEvent(generation, () -> onBidPlaced(bid));
         });
         removeBidListener = listener;
-        removeStatusListener = ClientAuctionService.onStatus(snapshot -> {
+        removeStatusListener = AuctionService.onStatus(snapshot -> {
             if (auctionId.equals(snapshot.id)) dispatchRoomEvent(generation, () -> applySnapshot(snapshot));
         });
-        ClientAuctionService.display(ClientAuctionService.subscribe(auctionId), snapshot -> {
+        FxRequests.display(AuctionService.subscribe(auctionId), snapshot -> {
             if (removeBidListener != listener) return;
             subscribed = true;
             applySnapshot(snapshot);
@@ -255,7 +258,7 @@ public class AuctionRoomController {
     }
 
     private void updateClockText() {
-        if (subscribed && !ClientAuctionService.isConnected()) {
+        if (subscribed && !AuctionWebSocketClient.shared().isConnected()) {
             subscribed = false;
             refreshBidControls();
             payButton.setDisable(true);
@@ -273,7 +276,7 @@ public class AuctionRoomController {
             if (!refreshingStatus && subscribed) {
                 refreshingStatus = true;
                 Runnable listener = removeBidListener;
-                ClientAuctionService.display(ClientAuctionService.get(currentItem.getId()), dto -> {
+                FxRequests.display(AuctionService.get(currentItem.getId()), dto -> {
                     if (listener != removeBidListener) return;
                     refreshingStatus = false;
                     applySnapshot(dto);
@@ -298,7 +301,7 @@ public class AuctionRoomController {
     }
 
     private void refreshBidControls() {
-        setBidControlsDisabled(!subscribed || !ClientAuctionService.isConnected() || bidPending
+        setBidControlsDisabled(!subscribed || !AuctionWebSocketClient.shared().isConnected() || bidPending
                 || !UserSession.getInstance().isBidder() || roomStatus != AuctionStatus.RUNNING || isTargetReached());
     }
 
@@ -336,7 +339,7 @@ public class AuctionRoomController {
         bidPending = true;
         refreshBidControls();
         Runnable listener = removeBidListener;
-        ClientAuctionService.display(ClientAuctionService.placeBid(currentItem.getId(), amount), bid -> {
+        FxRequests.display(BidService.placeBid(currentItem.getId(), amount), bid -> {
             if (removeBidListener != listener) return;
             bidPending = false;
             refreshBidControls();
@@ -373,7 +376,7 @@ public class AuctionRoomController {
         if (roomStatus != AuctionStatus.FINISHED || !isRoomLeader()) return;
         payButton.setDisable(true);
         Runnable listener = removeBidListener;
-        ClientAuctionService.display(ClientAuctionService.pay(currentItem.getId()), result -> {
+        FxRequests.display(AuctionService.pay(currentItem.getId()), result -> {
             if (listener == removeBidListener) {
                 payButton.setDisable(false);
                 SceneNavigator.showInfo("Thanh toán", "Thanh toán thành công!");
@@ -428,8 +431,8 @@ public class AuctionRoomController {
         if (removeBidListener != null) {
             removeBidListener.run();
             removeBidListener = null;
-            if (ClientAuctionService.isConnected()) {
-                ClientAuctionService.unsubscribe(currentItem.getId());
+            if (AuctionWebSocketClient.shared().isConnected()) {
+                AuctionService.unsubscribe(currentItem.getId());
             }
         }
         subscribed = false;

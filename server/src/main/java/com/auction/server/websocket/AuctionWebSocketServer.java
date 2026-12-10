@@ -188,6 +188,25 @@ public final class AuctionWebSocketServer extends WebSocketServer {
                 session.subscriptions.remove(auctionId(request.payload));
                 yield new JsonObject();
             }
+            case CREATE_ITEM, UPDATE_ITEM -> {
+                User seller = requireRole(session, "SELLER");
+                JsonObject data = requireObject(requireObject(request.payload).get("item"));
+                Item item = gson.fromJson(data, ItemDTO.class).toItem(seller.getId());
+                if (request.action == Action.CREATE_ITEM) {
+                    items.insert(item);
+                } else {
+                    requireOwnedItem(requireId(data, "id"), seller);
+                    requireUnlisted(items.updateUnlisted(item));
+                }
+                yield gson.toJsonTree(ItemDTO.fromItem(item));
+            }
+            case DELETE_ITEM -> {
+                User seller = requireRole(session, "SELLER");
+                String id = requireId(requireObject(request.payload), "itemId");
+                requireOwnedItem(id, seller);
+                requireUnlisted(items.deleteUnlisted(id, seller.getId()));
+                yield new JsonObject();
+            }
             case LIST_MY_ITEMS -> {
                 User seller = requireRole(session, "SELLER");
                 Map<String, Auction> byItem = new HashMap<>();
@@ -205,14 +224,23 @@ public final class AuctionWebSocketServer extends WebSocketServer {
             case CREATE_AUCTION -> {
                 User seller = requireRole(session, "SELLER");
                 JsonObject data = requireObject(request.payload);
-                ItemDTO dto = gson.fromJson(requireObject(data.get("item")), ItemDTO.class);
-                Item item = dto.toItem(seller.getId());
                 LocalDateTime start = timestamp(data, "startTime");
                 LocalDateTime end = timestamp(data, "endTime");
                 if (!end.isAfter(start) || !end.isAfter(LocalDateTime.now())) {
                     throw new IllegalArgumentException("Thời gian kết thúc không hợp lệ.");
                 }
-                yield gson.toJsonTree(mapper.toDto(auctions.createWithItem(item, start, end)));
+                if (data.has("itemId")) {
+                    if (data.has("item")) throw new IllegalArgumentException("Chỉ chọn một trong item và itemId.");
+                    String id = requireId(data, "itemId");
+                    requireOwnedItem(id, seller);
+                    yield gson.toJsonTree(mapper.toDto(auctions.createForItem(id, seller.getId(), start, end)));
+                }
+                ItemDTO dto = gson.fromJson(requireObject(data.get("item")), ItemDTO.class);
+                yield gson.toJsonTree(mapper.toDto(auctions.createWithItem(dto.toItem(seller.getId()), start, end)));
+            }
+            case LIST_USERS -> {
+                requireRole(session, "ADMIN");
+                yield gson.toJsonTree(userDao.findAll().stream().map(AuctionWebSocketServer::userDto).toList());
             }
             case CANCEL_AUCTION, DELETE_AUCTION, PAY_AUCTION -> {
                 boolean payment = request.action == Action.PAY_AUCTION;
@@ -235,8 +263,21 @@ public final class AuctionWebSocketServer extends WebSocketServer {
                 yield new JsonObject();
             }
             case PLACE_BID -> gson.toJsonTree(placeBid(session, requireObject(request.payload)));
-            default -> throw new IllegalArgumentException("Máy chủ chưa hỗ trợ thao tác " + request.action + ".");
+            case SET_AUTO_BID, CANCEL_AUTO_BID ->
+                    throw new IllegalArgumentException("Máy chủ chưa hỗ trợ thao tác " + request.action + ".");
         };
+    }
+
+    private void requireOwnedItem(String id, User seller) {
+        Item item = items.findById(id);
+        if (item == null) throw new RequestException(ErrorCode.NOT_FOUND, "Không tìm thấy sản phẩm.");
+        if (!seller.getId().equals(item.getSellerId())) {
+            throw new RequestException(ErrorCode.UNAUTHORIZED, "Sản phẩm thuộc người bán khác.");
+        }
+    }
+
+    private static void requireUnlisted(boolean changed) {
+        if (!changed) throw new IllegalArgumentException("Chỉ được sửa hoặc xóa sản phẩm chưa gắn với phiên đấu giá.");
     }
 
     private UserDTO register(Session session, JsonObject data) {
@@ -291,12 +332,18 @@ public final class AuctionWebSocketServer extends WebSocketServer {
     }
 
     private UserDTO authenticate(Session session, User user) {
+        if (user.isBanned()) throw new AuthenticationException("Tài khoản đã bị khóa.");
         session.user = user;
+        return userDto(user);
+    }
+
+    private static UserDTO userDto(User user) {
         UserDTO result = new UserDTO();
         result.id = user.getId();
         result.username = user.getUsername();
         result.fullName = user.getFullName();
         result.role = user.getRole();
+        result.banned = user.isBanned();
         if (user instanceof Bidder bidder) {
             result.balance = bidder.getBalance();
         }
@@ -362,9 +409,13 @@ public final class AuctionWebSocketServer extends WebSocketServer {
     }
 
     private static String auctionId(JsonElement data) {
-        String id = requireString(requireObject(data), "auctionId");
+        return requireId(requireObject(data), "auctionId");
+    }
+
+    private static String requireId(JsonObject data, String field) {
+        String id = requireString(data, field);
         if (!id.matches("[1-9][0-9]{0,18}")) {
-            throw new IllegalArgumentException("auctionId phải là mã phiên hợp lệ.");
+            throw new IllegalArgumentException(field + " phải là mã hợp lệ.");
         }
         return id;
     }

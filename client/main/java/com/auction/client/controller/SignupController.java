@@ -1,6 +1,7 @@
 package com.auction.client.controller;
 
-import com.auction.client.service.ClientAuctionService;
+import com.auction.client.util.FxRequests;
+import com.auction.client.service.UserService;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
 import javafx.fxml.FXML;
@@ -82,7 +83,7 @@ public class SignupController {
 
         signupButton.setDisable(true);
         signingIn = true;
-        ClientAuctionService.display(ClientAuctionService.register(username, password, email, role), user -> {
+        FxRequests.display(UserService.register(username, password, email, role), user -> {
             signingIn = false;
             UserSession.login(user);
             try {

@@ -24,6 +24,8 @@ public class ItemDaoImpl implements ItemDao {
             "UPDATE items SET seller_id = ?, type = ?, title = ?, description = ?, " +
             "starting_price = ?, extra_info = ? WHERE id = ?";
     private static final String DELETE_SQL = "DELETE FROM items WHERE id = ?";
+    private static final String EDITABLE_BY_SELLER =
+            " AND seller_id = ? AND NOT EXISTS (SELECT 1 FROM auctions WHERE item_id = items.id)";
 
     @Override
     public void insert(Item item) throws DataAccessException {
@@ -96,8 +98,19 @@ public class ItemDaoImpl implements ItemDao {
 
     @Override
     public void update(Item item) throws DataAccessException {
+        if (!update(item, false)) {
+            throw new DataAccessException("Không tìm thấy sản phẩm có id = " + item.getId());
+        }
+    }
+
+    public boolean updateUnlisted(Item item) {
+        return update(item, true);
+    }
+
+    private boolean update(Item item, boolean unlistedOnly) {
+        String sql = unlistedOnly ? UPDATE_SQL + EDITABLE_BY_SELLER : UPDATE_SQL;
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(UPDATE_SQL)) {
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, item.getSellerId());
             ps.setString(2, item.getCategory());
             ps.setString(3, item.getTitle());
@@ -105,9 +118,8 @@ public class ItemDaoImpl implements ItemDao {
             ps.setDouble(5, item.getStartingPrice());
             ps.setString(6, toExtraInfo(item));
             ps.setString(7, item.getId());
-            if (ps.executeUpdate() == 0) {
-                throw new DataAccessException("Không tìm thấy sản phẩm có id = " + item.getId());
-            }
+            if (unlistedOnly) ps.setString(8, item.getSellerId());
+            return ps.executeUpdate() == 1;
         } catch (SQLException e) {
             throw new DataAccessException("Không thể cập nhật sản phẩm id = " + item.getId(), e);
         }
@@ -121,6 +133,17 @@ public class ItemDaoImpl implements ItemDao {
             if (ps.executeUpdate() == 0) {
                 throw new DataAccessException("Không tìm thấy sản phẩm có id = " + id);
             }
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể xóa sản phẩm id = " + id, e);
+        }
+    }
+
+    public boolean deleteUnlisted(String id, String sellerId) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(DELETE_SQL + EDITABLE_BY_SELLER)) {
+            ps.setString(1, id);
+            ps.setString(2, sellerId);
+            return ps.executeUpdate() == 1;
         } catch (SQLException e) {
             throw new DataAccessException("Không thể xóa sản phẩm id = " + id, e);
         }

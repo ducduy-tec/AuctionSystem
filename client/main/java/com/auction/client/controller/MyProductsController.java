@@ -1,7 +1,9 @@
 package com.auction.client.controller;
 
 import com.auction.client.util.AuctionMapper;
-import com.auction.client.service.ClientAuctionService;
+import com.auction.client.service.AuctionService;
+import com.auction.client.util.FxRequests;
+import com.auction.client.service.ItemService;
 import com.auction.common.protocol.dto.AuctionDTO;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
@@ -142,7 +144,7 @@ public class MyProductsController {
         }
 
         creating = true;
-        ClientAuctionService.display(ClientAuctionService.create(item, startTime, endTime), created -> {
+        FxRequests.display(AuctionService.create(item, startTime, endTime), created -> {
             creating = false;
             clearCreateForm();
             showCreateMessage("Đã tạo sản phẩm " + title + ".", true);
@@ -154,7 +156,7 @@ public class MyProductsController {
     }
 
     private void loadProducts() {
-        ClientAuctionService.display(ClientAuctionService.list(true), products -> {
+        FxRequests.display(ItemService.listMyItems(), products -> {
             myItems.clear();
             myAuctions.clear();
             for (AuctionDTO product : products) {

@@ -3,7 +3,8 @@ package com.auction.client.controller;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.AuctionMapper;
-import com.auction.client.service.ClientAuctionService;
+import com.auction.client.service.AuctionService;
+import com.auction.client.util.FxRequests;
 import com.auction.common.protocol.dto.AuctionDTO;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
@@ -82,7 +83,7 @@ public class HomeController {
     }
 
     private void loadItems() {
-        ClientAuctionService.display(ClientAuctionService.list(false), auctions -> {
+        FxRequests.display(AuctionService.list(), auctions -> {
             items.clear();
             for (AuctionDTO auction : auctions) {
                 if (auction.item != null) items.add(AuctionMapper.toAuctionItem(auction));

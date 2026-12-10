@@ -7,6 +7,7 @@ public abstract class User extends Entity {
     protected String passwordHash;
     protected String fullName;
     protected String email;
+    private boolean banned;
 
     public User() { super(); }
 
@@ -19,6 +20,9 @@ public abstract class User extends Entity {
     }
 
     public abstract String getRole();
+
+    public boolean isBanned() { return banned; }
+    public void setBanned(boolean banned) { this.banned = banned; }
 
     public String getUsername() { return username; }
     public void setUsername(String username) { this.username = username; }

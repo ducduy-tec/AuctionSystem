@@ -55,6 +55,29 @@ public class AuctionDaoImpl implements AuctionDao {
         }
     }
 
+    public Auction createForItem(String itemId, String sellerId, LocalDateTime start, LocalDateTime end) {
+        String sql = """
+                INSERT INTO auctions (item_id, seller_id, start_time, end_time, current_price, status)
+                SELECT id, seller_id, ?, ?, starting_price, ? FROM items
+                WHERE id = ? AND seller_id = ? AND NOT EXISTS (SELECT 1 FROM auctions WHERE item_id = items.id)
+                RETURNING *
+                """;
+        try (Connection conn = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, start.toString());
+            ps.setString(2, end.toString());
+            ps.setString(3, (start.isAfter(LocalDateTime.now()) ? AuctionStatus.OPEN : AuctionStatus.RUNNING).name());
+            ps.setString(4, itemId);
+            ps.setString(5, sellerId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) throw new IllegalArgumentException("Sản phẩm không còn khả dụng để mở phiên.");
+                return mapRow(rs);
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể mở phiên cho sản phẩm.", e);
+        }
+    }
+
     public void deleteWithItem(Auction auction) {
         try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
             conn.setAutoCommit(false);

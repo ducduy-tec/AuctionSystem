@@ -2,7 +2,8 @@ package com.auction.client.controller;
 
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
-import com.auction.client.service.ClientAuctionService;
+import com.auction.client.service.AuctionService;
+import com.auction.client.util.FxRequests;
 import com.auction.client.util.SceneNavigator;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
@@ -55,7 +56,7 @@ public class AuctionCardController {
     @FXML
     private void handlePay() {
         payButton.setDisable(true);
-        ClientAuctionService.display(ClientAuctionService.pay(item.getId()), result -> {
+        FxRequests.display(AuctionService.pay(item.getId()), result -> {
             item.setStatus(AuctionStatus.PAID);
             payButton.setDisable(false);
             refresh();

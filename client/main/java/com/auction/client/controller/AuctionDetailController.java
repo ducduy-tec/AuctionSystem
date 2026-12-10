@@ -3,7 +3,8 @@ package com.auction.client.controller;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.AuctionMapper;
-import com.auction.client.service.ClientAuctionService;
+import com.auction.client.service.AuctionService;
+import com.auction.client.util.FxRequests;
 import com.auction.client.util.SceneNavigator;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -44,7 +45,7 @@ public class AuctionDetailController {
 
     public void show(AuctionItem item) {
         render(item);
-        ClientAuctionService.display(ClientAuctionService.get(item.getId()), dto -> {
+        FxRequests.display(AuctionService.get(item.getId()), dto -> {
             if (itemNameLabel.getScene() != null && dto.item != null) render(AuctionMapper.toAuctionItem(dto));
         }, error -> SceneNavigator.showInfo("Phiên đấu giá", error));
     }
@@ -98,7 +99,7 @@ public class AuctionDetailController {
                 return;
             }
             if (item.tick()) {
-                ClientAuctionService.display(ClientAuctionService.get(item.getId()), dto -> {
+                FxRequests.display(AuctionService.get(item.getId()), dto -> {
                     if (itemNameLabel.getScene() != null && dto.item != null) render(AuctionMapper.toAuctionItem(dto));
                 }, error -> SceneNavigator.showInfo("Phiên đấu giá", error));
             }
@@ -121,7 +122,7 @@ public class AuctionDetailController {
     @FXML
     private void handlePay() {
         payButton.setDisable(true);
-        ClientAuctionService.display(ClientAuctionService.pay(item.getId()), result -> {
+        FxRequests.display(AuctionService.pay(item.getId()), result -> {
             item.setStatus(AuctionStatus.PAID);
             payButton.setDisable(false);
             refreshDynamicState();
