@@ -1,5 +1,6 @@
 package com.auction.client.websocket;
 
+import com.auction.common.config.AppConfig;
 import com.auction.common.protocol.Action;
 import com.auction.common.protocol.EventType;
 import com.auction.common.protocol.Message;
@@ -26,12 +27,12 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 
 public final class AuctionWebSocketClient {
-    public static final URI DEFAULT_ADDRESS = URI.create("ws://127.0.0.1:8080");
+    public static final URI DEFAULT_ADDRESS = AppConfig.defaultWebSocketAddress();
 
     private static final int TIMEOUT_SECONDS = 5;
     private static final Gson GSON = new Gson();
     private static final AuctionWebSocketClient SHARED = new AuctionWebSocketClient(
-            URI.create(System.getProperty("auction.websocket.url", DEFAULT_ADDRESS.toString())));
+            AppConfig.websocketAddress());
 
     private final URI address;
     private final CopyOnWriteArrayList<Consumer<BidDTO>> bidListeners = new CopyOnWriteArrayList<>();

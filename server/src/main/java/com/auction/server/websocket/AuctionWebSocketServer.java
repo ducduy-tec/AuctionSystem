@@ -1,5 +1,6 @@
 package com.auction.server.websocket;
 
+import com.auction.common.config.AppConfig;
 import com.auction.common.exception.AuctionClosedException;
 import com.auction.common.exception.AuthenticationException;
 import com.auction.common.exception.InvalidBidException;
@@ -74,8 +75,8 @@ public final class AuctionWebSocketServer extends WebSocketServer {
     }
 
     public static void main(String[] args) {
-        int port = args.length == 0 ? 8080 : Integer.parseInt(args[0]);
-        AuctionWebSocketServer server = new AuctionWebSocketServer(new InetSocketAddress("127.0.0.1", port));
+        int port = args.length == 0 ? AppConfig.serverPort() : Integer.parseInt(args[0]);
+        AuctionWebSocketServer server = new AuctionWebSocketServer(new InetSocketAddress(AppConfig.serverHost(), port));
         server.start();
     }
 

@@ -1,10 +1,13 @@
 package com.auction.client;
 
 import com.auction.client.websocket.AuctionWebSocketClient;
+import com.auction.common.config.AppConfig;
 import com.auction.server.websocket.AuctionWebSocketServer;
 
 import java.net.BindException;
 import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.net.URI;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -13,7 +16,7 @@ import java.util.concurrent.TimeoutException;
 public class Launcher {
     private static final System.Logger LOGGER = System.getLogger(Launcher.class.getName());
 
-    public static void main(String[] args) throws InterruptedException, ExecutionException, TimeoutException {
+    public static void main(String[] args) throws InterruptedException, ExecutionException, TimeoutException, SocketException {
         AuctionWebSocketServer localServer = startLocalServer(AuctionWebSocketClient.shared());
         try {
             MainApp.main(args);
@@ -25,14 +28,18 @@ public class Launcher {
     }
 
     private static AuctionWebSocketServer startLocalServer(AuctionWebSocketClient client)
-            throws InterruptedException, ExecutionException, TimeoutException {
+            throws InterruptedException, ExecutionException, TimeoutException, SocketException {
         URI address = client.getAddress();
         if (!AuctionWebSocketClient.DEFAULT_ADDRESS.equals(address)) {
             return null;
         }
 
-        AuctionWebSocketServer server = new AuctionWebSocketServer(
-                new InetSocketAddress(address.getHost(), address.getPort()));
+        InetSocketAddress bind = new InetSocketAddress(AppConfig.serverHost(), AppConfig.serverPort());
+        if (bind.isUnresolved() || (!bind.getAddress().isAnyLocalAddress() && !bind.getAddress().isLoopbackAddress()
+                && NetworkInterface.getByInetAddress(bind.getAddress()) == null)) {
+            return null;
+        }
+        AuctionWebSocketServer server = new AuctionWebSocketServer(bind);
         boolean started = false;
         server.start();
         try {
