@@ -1,13 +1,13 @@
 package com.auction.server.service;
 
-import com.auction.common.exception.AuctionClosedException;
 import com.auction.common.exception.DataAccessException;
-import com.auction.common.exception.InvalidBidException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
 import com.auction.common.model.BidTransaction;
+import com.auction.common.protocol.ErrorCode;
 import com.auction.common.model.item.Item;
-import com.auction.common.util.AntiSniping;
+import com.auction.server.pattern.observer.AuctionSubject;
+import com.auction.server.pattern.observer.ClientBroadcaster;
 import com.auction.server.dao.AuctionDao;
 import com.auction.server.dao.ItemDao;
 import com.auction.server.dao.impl.AuctionDaoImpl;
@@ -20,6 +20,7 @@ import java.util.List;
 public class AuctionService {
 
     public static final Duration PAYMENT_GRACE = Duration.ofMinutes(5);
+    private final BidService bids;
     private final AuctionLockManager locks;
     private final Consumer<Auction> statusChanged;
     private final AuctionDao auctionDao;
@@ -34,6 +35,12 @@ public class AuctionService {
     }
 
     public AuctionService(AuctionDao auctionDao, ItemDao itemDao, AuctionLockManager locks, Consumer<Auction> statusChanged) {
+        this(auctionDao, itemDao, locks, statusChanged, new ClientBroadcaster());
+    }
+
+    public AuctionService(AuctionDao auctionDao, ItemDao itemDao, AuctionLockManager locks,
+                          Consumer<Auction> statusChanged, AuctionSubject broadcaster) {
+        this.bids = new BidService(this, auctionDao, locks, broadcaster);
         this.locks = locks;
         this.statusChanged = statusChanged;
         this.auctionDao = java.util.Objects.requireNonNull(auctionDao, "auctionDao không được null");
@@ -87,34 +94,11 @@ public class AuctionService {
     }
 
     public PlacedBid placeBidWithDeadline(String auctionId, String bidderId, double amount) {
-        try (var guard = locks.acquire(auctionId)) {
-            if (!Double.isFinite(amount) || amount <= 0) {
-                throw new InvalidBidException("Giá đặt phải là số hữu hạn lớn hơn 0.");
-            }
-            Auction auction = getAuctionOrThrow(auctionId);
-            BidTransaction bid = new BidTransaction(null, auction.getId(), bidderId, amount);
-            advanceLifecycle(auction, bid.getBidTime());
-            if (auction.getStatus() != AuctionStatus.RUNNING) {
-                throw new AuctionClosedException("Phiên đấu giá không ở trạng thái RUNNING!");
-            }
-            if (bidderId.equals(auction.getSellerId())) {
-                throw new InvalidBidException("Người bán không thể tự đặt giá cho sản phẩm của mình!");
-            }
-            if (auction.getCurrentWinnerId() != null && amount <= auction.getCurrentPrice()) {
-                throw new InvalidBidException("Giá đặt phải cao hơn giá hiện tại.");
-            }
-            double minBid = (auction.getCurrentWinnerId() == null)
-                    ? auction.getCurrentPrice()
-                    : auction.getCurrentPrice() + auction.getStepPrice();
-            if (amount < minBid) {
-                throw new InvalidBidException("Giá đặt phải từ " + (long) minBid + " VND trở lên!");
-            }
+        return bids.place(auctionId, bidderId, bidderId, amount, placed -> {});
+    }
 
-            LocalDateTime previousEndTime = auction.getEndTime();
-            LocalDateTime endTime = AntiSniping.endTimeAfterBid(previousEndTime, bid.getBidTime());
-            auctionDao.recordBid(auction, bid, endTime);
-            return new PlacedBid(bid, endTime, AntiSniping.wasExtended(previousEndTime, endTime));
-        }
+    public BidService bids() {
+        return bids;
     }
 
     public record PlacedBid(BidTransaction bid, LocalDateTime endTime, boolean extended) {}
@@ -165,20 +149,20 @@ public class AuctionService {
         }
     }
 
-    private Auction getAuctionOrThrow(String auctionId) throws DataAccessException {
+    Auction getAuctionOrThrow(String auctionId) throws DataAccessException {
         if (auctionId == null || auctionId.isBlank()) {
             throw new IllegalArgumentException("Mã phiên đấu giá (auctionId) không được để trống!");
         }
         Auction auction = auctionDao.findById(auctionId);
         if (auction == null) {
-            throw new IllegalArgumentException("Không tìm thấy phiên đấu giá với ID: " + auctionId);
+            throw new RequestException(ErrorCode.NOT_FOUND, "Không tìm thấy phiên đấu giá với ID: " + auctionId);
         }
         return auction;
     }
 
     public Auction getAuctionById(String auctionId) throws DataAccessException {
         Auction auction = findCurrentAuction(auctionId);
-        if (auction == null) throw new IllegalArgumentException("Không tìm thấy phiên đấu giá với ID: " + auctionId);
+        if (auction == null) throw new RequestException(ErrorCode.NOT_FOUND, "Không tìm thấy phiên đấu giá với ID: " + auctionId);
         return auction;
     }
 
@@ -211,7 +195,7 @@ public class AuctionService {
         }
     }
 
-    private void advanceLifecycle(Auction auction, LocalDateTime now) {
+    void advanceLifecycle(Auction auction, LocalDateTime now) {
         if (auction.getStatus() == AuctionStatus.OPEN && !now.isBefore(auction.getStartTime())) {
             changeStatus(auction, AuctionStatus.RUNNING);
         }

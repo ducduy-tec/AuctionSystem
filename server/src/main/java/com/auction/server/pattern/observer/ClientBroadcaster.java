@@ -3,6 +3,8 @@ package com.auction.server.pattern.observer;
 import com.auction.common.model.Auction;
 import com.auction.common.model.BidTransaction;
 
+import com.auction.server.service.AuctionService.PlacedBid;
+
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -23,11 +25,21 @@ public class ClientBroadcaster implements AuctionSubject {
 
     @Override
     public void notifyBidPlaced(Auction auction, BidTransaction bid) {
+        notifyBidPlaced(auction, new PlacedBid(bid, auction.getEndTime(), false), bid.getBidderId());
+    }
+
+    @Override
+    public void notifyBidPlaced(Auction auction, PlacedBid placed, String bidderName) {
         Objects.requireNonNull(auction, "auction không được null");
-        Objects.requireNonNull(bid, "bid không được null");
+        Objects.requireNonNull(placed.bid(), "bid không được null");
 
         for (AuctionObserver observer : observers) {
-            observer.onBidPlaced(auction, bid);
+            try {
+                observer.onBidPlaced(auction, placed, bidderName);
+            } catch (RuntimeException e) {
+                System.getLogger(getClass().getName()).log(System.Logger.Level.ERROR,
+                        "Không thể gửi thông báo cho lượt đặt giá " + placed.bid().getId(), e);
+            }
         }
     }
 

@@ -9,6 +9,7 @@ import com.auction.common.model.item.Art;
 import com.auction.common.model.item.Item;
 import com.auction.server.dao.AuctionDao;
 import com.auction.server.dao.ItemDao;
+import com.auction.server.pattern.observer.ClientBroadcaster;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -126,6 +127,41 @@ class AuctionServiceTest {
         assertFalse(second.extended());
         assertEquals(first.endTime(), second.endTime());
         assertEquals("bidder-2", auctionDao.findById(auction.getId()).getCurrentWinnerId());
+    }
+
+    @Test
+    void onlyCommittedBidsNotifyObserversOnce() {
+        var broadcaster = new ClientBroadcaster();
+        var delivered = new ArrayList<BidTransaction>();
+        broadcaster.subscribe((auction, bid) -> {
+            assertEquals(bid.getBidAmount(), auctionDao.findById(auction.getId()).getCurrentPrice());
+            assertEquals(bid.getBidderId(), auction.getCurrentWinnerId());
+            delivered.add(bid);
+        });
+        service = new AuctionService(auctionDao, itemDao, new AuctionLockManager(), a -> {}, broadcaster);
+        Auction auction = createAuction();
+        service.startAuction(auction.getId());
+
+        var bid = service.placeBid(auction.getId(), "bidder-1", 100);
+        assertThrows(InvalidBidException.class, () -> service.placeBid(auction.getId(), "bidder-2", 100));
+        assertEquals(List.of(bid), delivered);
+    }
+
+    @Test
+    void failedBidTransactionDoesNotNotifyObservers() {
+        var broadcaster = new ClientBroadcaster();
+        var delivered = new ArrayList<BidTransaction>();
+        broadcaster.subscribe((auction, bid) -> delivered.add(bid));
+        var failingDao = new InMemoryAuctionDao() {
+            @Override public void recordBid(Auction auction, BidTransaction bid, LocalDateTime end) {
+                throw new DataAccessException("transaction failed");
+            }
+        };
+        service = new AuctionService(failingDao, itemDao, new AuctionLockManager(), a -> {}, broadcaster);
+        Auction auction = createAuction();
+        service.startAuction(auction.getId());
+        assertThrows(DataAccessException.class, () -> service.placeBid(auction.getId(), "bidder-1", 100));
+        assertTrue(delivered.isEmpty());
     }
 
     @Test

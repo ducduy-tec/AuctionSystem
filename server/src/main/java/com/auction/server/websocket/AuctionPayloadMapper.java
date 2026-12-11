@@ -13,6 +13,7 @@ import com.auction.server.dao.UserDao;
 import com.auction.server.dao.impl.BidDaoImpl;
 import com.auction.server.dao.impl.ItemDaoImpl;
 
+import com.auction.server.service.AuctionLockManager;
 import com.auction.server.service.AuctionService;
 
 import java.time.ZoneId;
@@ -25,8 +26,20 @@ final class AuctionPayloadMapper {
     private final BidDao bidDao = new BidDaoImpl();
     private final UserDao userDao;
 
-    AuctionPayloadMapper(UserDao userDao) {
+    private final AuctionService auctions;
+    private final AuctionLockManager locks;
+
+    AuctionPayloadMapper(UserDao userDao, AuctionService auctions, AuctionLockManager locks) {
+        this.auctions = auctions;
+        this.locks = locks;
         this.userDao = userDao;
+    }
+
+    AuctionDTO currentSnapshot(String id) {
+        try (var guard = locks.acquire(id)) {
+            Auction auction = auctions.findCurrentAuction(id);
+            return auction == null ? null : toDto(auction);
+        }
     }
 
     AuctionDTO toDto(Auction auction) {
