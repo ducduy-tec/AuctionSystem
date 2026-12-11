@@ -6,5 +6,4 @@ public class UserDTO {
     public String fullName;
     public String role;    // "BIDDER" | "SELLER" | "ADMIN"
     public double balance;
-    public boolean banned;
 }

@@ -152,6 +152,29 @@ public class AuctionDaoImpl implements AuctionDao {
     }
 
     @Override
+    public List<String> findDueIds(LocalDateTime now, LocalDateTime paymentCutoff) {
+        String sql = """
+                SELECT id FROM auctions
+                WHERE (status = 'OPEN' AND julianday(start_time) <= julianday(?))
+                   OR (status = 'RUNNING' AND julianday(end_time) <= julianday(?))
+                   OR (status = 'FINISHED' AND julianday(end_time) <= julianday(?))
+                """;
+        try (Connection conn = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, now.toString());
+            ps.setString(2, now.toString());
+            ps.setString(3, paymentCutoff.toString());
+            List<String> ids = new ArrayList<>();
+            try (ResultSet rows = ps.executeQuery()) {
+                while (rows.next()) ids.add(rows.getString("id"));
+            }
+            return ids;
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể lấy danh sách phiên đến hạn.", e);
+        }
+    }
+
+    @Override
     public List<Auction> findByStatus(AuctionStatus status) throws DataAccessException {
         List<Auction> auctions = new ArrayList<>();
         try (Connection conn = DatabaseConnection.getInstance().getConnection();

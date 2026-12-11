@@ -10,6 +10,7 @@ public class AuctionDTO {
     public String leaderId;
     public String leaderName;
     public long startTime;     // Epoch milliseconds (UTC)
+    public long paymentDeadline;
     public long endTime;       // Epoch milliseconds (UTC)
     public int bidCount;
     public BidDTO[] history; // Included in the SUBSCRIBE snapshot.

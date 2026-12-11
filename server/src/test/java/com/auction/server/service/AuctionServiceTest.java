@@ -1,6 +1,7 @@
 package com.auction.server.service;
 
 import com.auction.common.exception.DataAccessException;
+import com.auction.common.exception.InvalidBidException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
 import com.auction.common.model.BidTransaction;
@@ -16,6 +17,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -124,6 +128,84 @@ class AuctionServiceTest {
         assertEquals("bidder-2", auctionDao.findById(auction.getId()).getCurrentWinnerId());
     }
 
+    @Test
+    void overdueAuctionCatchesUpOnceAndPaidAuctionIsPreserved() {
+        var events = new ArrayList<AuctionStatus>();
+        service = new AuctionService(auctionDao, itemDao, new AuctionLockManager(), a -> events.add(a.getStatus()));
+        LocalDateTime end = LocalDateTime.now().minusMinutes(6);
+        Auction overdue = service.createAuction("item-1", "seller-1", 100, 10, end.minusHours(1), end);
+        Auction paid = service.createAuction("item-1", "seller-1", 100, 10, end.minusHours(1), end);
+        paid.setStatus(AuctionStatus.PAID);
+
+        service.autoCloseExpiredAuctions();
+        service.autoCloseExpiredAuctions();
+
+        assertEquals(List.of(AuctionStatus.RUNNING, AuctionStatus.FINISHED, AuctionStatus.CANCELED), events);
+        assertEquals(AuctionStatus.CANCELED, overdue.getStatus());
+        assertEquals(AuctionStatus.PAID, paid.getStatus());
+    }
+
+    @Test
+    void bidCannotBeReplacedByAnEqualConcurrentBid() throws Exception {
+        Auction auction = createAuction();
+        service.startAuction(auction.getId());
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(8)) {
+            var bids = new ArrayList<java.util.concurrent.Future<Boolean>>();
+            for (int i = 0; i < 8; i++) {
+                String bidder = "bidder-" + i;
+                bids.add(pool.submit(() -> {
+                    start.await();
+                    try {
+                        service.placeBid(auction.getId(), bidder, 100);
+                        return true;
+                    } catch (InvalidBidException expected) {
+                        return false;
+                    }
+                }));
+            }
+            start.countDown();
+            int accepted = 0;
+            for (var bid : bids) if (bid.get(5, TimeUnit.SECONDS)) accepted++;
+            assertEquals(1, accepted);
+        }
+    }
+
+    @Test
+    void blockedBidInOneRoomAllowsAnotherRoomToCommit() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        auctionDao = new InMemoryAuctionDao() {
+            @Override public void recordBid(Auction auction, BidTransaction bid, LocalDateTime end) {
+                if ("slow-bidder".equals(bid.getBidderId())) {
+                    entered.countDown();
+                    try {
+                        assertTrue(release.await(8, TimeUnit.SECONDS));
+                    } catch (InterruptedException e) {
+                        throw new AssertionError(e);
+                    }
+                }
+                super.recordBid(auction, bid, end);
+            }
+        };
+        service = new AuctionService(auctionDao, itemDao);
+        Auction first = createAuction();
+        Auction second = createAuction();
+        service.startAuction(first.getId());
+        service.startAuction(second.getId());
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var slow = pool.submit(() -> service.placeBid(first.getId(), "slow-bidder", 100));
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS));
+                var independent = pool.submit(() -> service.placeBid(second.getId(), "other-bidder", 100));
+                assertEquals("other-bidder", independent.get(3, TimeUnit.SECONDS).getBidderId());
+            } finally {
+                release.countDown();
+            }
+            assertEquals("slow-bidder", slow.get(3, TimeUnit.SECONDS).getBidderId());
+        }
+    }
+
     private static class InMemoryAuctionDao implements AuctionDao {
         private final Map<String, Auction> auctions = new HashMap<>();
         private int nextId = 1;
@@ -134,6 +216,7 @@ class AuctionServiceTest {
         }
         @Override public Auction findById(String id) { return auctions.get(id); }
         @Override public List<Auction> findAll() { return new ArrayList<>(auctions.values()); }
+        @Override public List<String> findDueIds(LocalDateTime now, LocalDateTime paymentCutoff) { return List.copyOf(auctions.keySet()); }
         @Override public List<Auction> findByStatus(AuctionStatus status) {
             return auctions.values().stream().filter(a -> a.getStatus() == status).toList();
         }

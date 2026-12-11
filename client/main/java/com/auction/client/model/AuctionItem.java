@@ -8,7 +8,6 @@ import java.util.Locale;
 
 public class AuctionItem {
     private static final NumberFormat VND = NumberFormat.getInstance(Locale.of("vi", "VN"));
-    public static final long PAYMENT_TIMEOUT_SECONDS = 5 * 60L;
 
     private final String id;
     private final String name;

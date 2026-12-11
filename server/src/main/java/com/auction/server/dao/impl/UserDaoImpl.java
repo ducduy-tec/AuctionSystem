@@ -17,10 +17,7 @@ public class UserDaoImpl implements UserDao {
     private static final String INSERT_SQL =
             "INSERT INTO users (username, password_hash, full_name, email, role, extra_info) " +
             "VALUES (?, ?, ?, ?, ?, ?)";
-    private static final String SELECT_ALL_SQL = """
-            SELECT users.*, banned_users.user_id IS NOT NULL AS banned
-            FROM users LEFT JOIN banned_users ON banned_users.user_id = users.id
-            """;
+    private static final String SELECT_ALL_SQL = "SELECT * FROM users";
     private static final String SELECT_BY_ID_SQL = SELECT_ALL_SQL + " WHERE users.id = ?";
     private static final String SELECT_BY_USERNAME_SQL = SELECT_ALL_SQL + " WHERE users.username = ?";
     private static final String UPDATE_SQL =
@@ -140,7 +137,7 @@ public class UserDaoImpl implements UserDao {
         String role         = rs.getString("role");
         String extra        = rs.getString("extra_info");
 
-        User user = switch (role) {
+        return switch (role) {
             case "BIDDER" -> {
                 double balance  = parseDouble(parseExtra(extra, "balance"));
                 String address  = parseExtra(extra, "address");
@@ -158,8 +155,6 @@ public class UserDaoImpl implements UserDao {
             }
             default -> throw new SQLException("Role không hợp lệ trong database: " + role);
         };
-        user.setBanned(rs.getBoolean("banned"));
-        return user;
     }
 
     private String parseExtra(String extra, String key) {

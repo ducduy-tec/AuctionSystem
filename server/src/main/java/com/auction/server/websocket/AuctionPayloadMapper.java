@@ -13,6 +13,8 @@ import com.auction.server.dao.UserDao;
 import com.auction.server.dao.impl.BidDaoImpl;
 import com.auction.server.dao.impl.ItemDaoImpl;
 
+import com.auction.server.service.AuctionService;
+
 import java.time.ZoneId;
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -48,6 +50,7 @@ final class AuctionPayloadMapper {
         ZoneId zone = ZoneId.systemDefault();
         dto.startTime = auction.getStartTime().atZone(zone).toInstant().toEpochMilli();
         dto.endTime = auction.getEndTime().atZone(zone).toInstant().toEpochMilli();
+        dto.paymentDeadline = auction.getEndTime().plus(AuctionService.PAYMENT_GRACE).atZone(zone).toInstant().toEpochMilli();
         dto.bidCount = bidDao.countByAuctionId(auction.getId());
         return dto;
     }

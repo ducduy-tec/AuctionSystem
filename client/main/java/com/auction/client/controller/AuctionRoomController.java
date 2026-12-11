@@ -21,7 +21,6 @@ import com.auction.client.service.BidService;
 import com.auction.client.util.FxRequests;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.model.Auction;
 import com.auction.common.protocol.dto.AuctionDTO;
 import com.auction.common.protocol.dto.BidDTO;
 import com.auction.common.util.AntiSniping;
@@ -65,7 +64,6 @@ public class AuctionRoomController {
     private final Set<String> displayedBidIds = new HashSet<>();
 
     private AuctionItem currentItem;
-    private boolean refreshingStatus;
     private AuctionStatus roomStatus = AuctionStatus.OPEN;
     private LocalDateTime targetTime;
     private long lastNotifiedExtension;
@@ -143,11 +141,10 @@ public class AuctionRoomController {
     }
 
     private void applySnapshot(AuctionDTO snapshot) {
-        Auction state = AuctionMapper.auction(snapshot);
-        roomStatus = AuctionMapper.mapStatus(state.getStatus());
+        roomStatus = AuctionMapper.mapStatus(com.auction.common.model.AuctionStatus.valueOf(snapshot.status));
         clockOffsetMillis = snapshot.serverTime == 0 ? 0 : System.currentTimeMillis() - snapshot.serverTime;
-        targetTime = resolveTargetTime(state, roomStatus);
-        if (targetTime != null) targetTime = targetTime.plus(java.time.Duration.ofMillis(clockOffsetMillis));
+        long deadline = AuctionMapper.deadline(snapshot, roomStatus);
+        targetTime = deadline == 0 ? null : fromEpoch(deadline + clockOffsetMillis);
         if (snapshot.history != null) {
             for (BidDTO bid : snapshot.history) {
                 if (displayedBidIds.add(bid.id)) appendBidToView(bid.bidderName, bid.amount, fromEpoch(bid.timestamp));
@@ -189,7 +186,7 @@ public class AuctionRoomController {
             setBidControlsDisabled(true);
             startClock();
             showMessage(isRoomLeader()
-                    ? "Phiên kết thúc! Hãy nhấn Thanh toán trong vòng 5 phút."
+                    ? "Phiên kết thúc! Hãy thanh toán trước khi đồng hồ về 0."
                     : "Phiên đã kết thúc. Đang chờ người dẫn đầu thanh toán.");
             return;
         }
@@ -273,19 +270,7 @@ public class AuctionRoomController {
         java.time.Duration left = java.time.Duration.between(LocalDateTime.now(), targetTime);
         if (left.isNegative() || left.isZero()) {
             clockLabel.setText("00:00:00");
-            if (!refreshingStatus && subscribed) {
-                refreshingStatus = true;
-                Runnable listener = removeBidListener;
-                FxRequests.display(AuctionService.get(currentItem.getId()), dto -> {
-                    if (listener != removeBidListener) return;
-                    refreshingStatus = false;
-                    applySnapshot(dto);
-                }, error -> {
-                    if (listener != removeBidListener) return;
-                    refreshingStatus = false;
-                    showMessage(error);
-                });
-            }
+            refreshBidControls();
             return;
         }
         clockLabel.setText(String.format("%02d:%02d:%02d",
@@ -352,15 +337,6 @@ public class AuctionRoomController {
         });
     }
 
-    private static LocalDateTime resolveTargetTime(Auction auction, AuctionStatus status) {
-        if (status == AuctionStatus.OPEN) return auction.getStartTime();
-        if (status == AuctionStatus.RUNNING) return auction.getEndTime();
-        if (status == AuctionStatus.FINISHED && auction.getEndTime() != null) {
-            return auction.getEndTime().plus(AuctionMapper.PAYMENT_GRACE);
-        }
-        return null;
-    }
-
     private boolean isRoomLeader() {
         return currentItem != null && currentItem.isCurrentUserLeader();
     }
@@ -423,7 +399,6 @@ public class AuctionRoomController {
         stopTimelines();
         extensionNotice.stop();
         lastNotifiedExtension = 0;
-        refreshingStatus = false;
         if (removeStatusListener != null) {
             removeStatusListener.run();
             removeStatusListener = null;

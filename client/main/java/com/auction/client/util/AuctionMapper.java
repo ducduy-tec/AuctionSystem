@@ -9,12 +9,10 @@ import java.time.ZoneId;
 
 import javafx.scene.paint.Color;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 
 public final class AuctionMapper {
 
-    public static final Duration PAYMENT_GRACE = Duration.ofMinutes(5);
 
     public static LocalDateTime fromEpoch(long timestamp) {
         return LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp), ZoneId.systemDefault());
@@ -33,12 +31,7 @@ public final class AuctionMapper {
 
     public static AuctionItem toAuctionItem(AuctionDTO dto) {
         AuctionStatus status = mapStatus(com.auction.common.model.AuctionStatus.valueOf(dto.status));
-        long deadline = switch (status) {
-            case OPEN -> dto.startTime;
-            case RUNNING -> dto.endTime;
-            case FINISHED -> dto.endTime + PAYMENT_GRACE.toMillis();
-            default -> 0;
-        };
+        long deadline = deadline(dto, status);
         long now = dto.serverTime == 0 ? System.currentTimeMillis() : dto.serverTime;
         long seconds = deadline == 0 ? 0 : Math.max(1, Math.ceilDiv(deadline - now, 1000L));
         String category = switch (dto.item.type) {
@@ -52,6 +45,15 @@ public final class AuctionMapper {
         item.setLeaderId(dto.leaderId);
         item.setLeaderName(dto.leaderName);
         return item;
+    }
+
+    public static long deadline(AuctionDTO dto, AuctionStatus status) {
+        return switch (status) {
+            case OPEN -> dto.startTime;
+            case RUNNING -> dto.endTime;
+            case FINISHED -> dto.paymentDeadline;
+            default -> 0;
+        };
     }
 
     private static final Color[] PALETTE = {

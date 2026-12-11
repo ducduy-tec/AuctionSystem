@@ -18,6 +18,8 @@ public interface AuctionDao {
 
     List<Auction> findByStatus(AuctionStatus status) throws DataAccessException;
 
+    List<String> findDueIds(LocalDateTime now, LocalDateTime paymentCutoff);
+
     void update(Auction auction) throws DataAccessException;
     boolean updateStatus(Auction current, AuctionStatus status) throws DataAccessException;
     void recordBid(Auction current, BidTransaction bid, LocalDateTime endTime) throws DataAccessException;
