@@ -1,6 +1,7 @@
 package com.auction.server.service;
 
 import com.auction.common.exception.DataAccessException;
+import com.auction.common.exception.AuctionClosedException;
 import com.auction.common.exception.InvalidBidException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
@@ -109,6 +110,112 @@ class AuctionServiceTest {
     private Auction createAuction() throws DataAccessException {
         LocalDateTime start = LocalDateTime.now().plusHours(1);
         return service.createAuction("item-1", "seller-1", 100, 10, start, start.plusHours(2));
+    }
+
+    @Test
+    void rejectedAmountsLeavePriceAndLeaderUnchanged() {
+        Auction auction = createAuction();
+        String id = auction.getId();
+        service.startAuction(id);
+        for (double amount : new double[]{-1, 0, 99, Double.NaN, Double.POSITIVE_INFINITY}) {
+            assertThrows(InvalidBidException.class, () -> service.placeBid(id, "bidder", amount));
+            assertNull(auction.getCurrentWinnerId());
+            assertEquals(100, auction.getCurrentPrice());
+        }
+        assertThrows(InvalidBidException.class, () -> service.placeBid(id, "seller-1", 200));
+        service.placeBid(id, "first", 100);
+        for (double amount : new double[]{90, 100, 109}) {
+            assertThrows(InvalidBidException.class, () -> service.placeBid(id, "second", amount));
+            assertEquals("first", auction.getCurrentWinnerId());
+            assertEquals(100, auction.getCurrentPrice());
+        }
+        service.placeBid(id, "second", 110);
+        service.endAuction(id);
+        assertEquals("second", auction.getCurrentWinnerId());
+        assertEquals(110, auction.getCurrentPrice());
+        assertThrows(IllegalStateException.class, () -> service.startAuction(id));
+        service.markAsPaid(id);
+        assertEquals(AuctionStatus.PAID, auction.getStatus());
+    }
+
+    @Test
+    void futureFinishedAndCanceledRoomsRejectBids() {
+        Auction auction = createAuction();
+        String id = auction.getId();
+        assertThrows(AuctionClosedException.class, () -> service.placeBid(id, "bidder", 110));
+        service.startAuction(id);
+        service.endAuction(id);
+        assertThrows(AuctionClosedException.class, () -> service.placeBid(id, "bidder", 110));
+        assertNull(auction.getCurrentWinnerId());
+
+        Auction canceled = createAuction();
+        service.cancelAuction(canceled.getId());
+        assertThrows(AuctionClosedException.class, () -> service.placeBid(canceled.getId(), "bidder", 110));
+        assertNull(canceled.getCurrentWinnerId());
+    }
+
+    @Test
+    void lifecycleUsesTheStartEndAndUnpaidDeadlineExactlyOnce() {
+        var events = new ArrayList<AuctionStatus>();
+        service = new AuctionService(auctionDao, itemDao, new AuctionLockManager(), a -> events.add(a.getStatus()));
+        Auction auction = createAuction();
+        var start = auction.getStartTime();
+        var end = auction.getEndTime();
+        var deadline = end.plusMinutes(5);
+        service.advanceLifecycle(auction, start.minusNanos(1));
+        assertEquals(AuctionStatus.OPEN, auction.getStatus());
+        service.advanceLifecycle(auction, start);
+        service.advanceLifecycle(auction, end.minusNanos(1));
+        assertEquals(AuctionStatus.RUNNING, auction.getStatus());
+        service.advanceLifecycle(auction, end);
+        service.advanceLifecycle(auction, deadline.minusNanos(1));
+        assertEquals(AuctionStatus.FINISHED, auction.getStatus());
+        assertNull(auction.getCurrentWinnerId());
+        service.advanceLifecycle(auction, deadline);
+        service.advanceLifecycle(auction, deadline.plusHours(1));
+        assertEquals(AuctionStatus.CANCELED, auction.getStatus());
+        assertEquals(List.of(AuctionStatus.RUNNING, AuctionStatus.FINISHED, AuctionStatus.CANCELED), events);
+    }
+
+    @Test
+    void competingBidsCommitInIncreasingOrderAndHighestBidderWins() throws Exception {
+        var committed = new ArrayList<Double>();
+        var observers = new ClientBroadcaster();
+        observers.subscribe((auction, bid) -> committed.add(bid.getBidAmount()));
+        service = new AuctionService(auctionDao, itemDao, new AuctionLockManager(), a -> {}, observers);
+        Auction auction = createAuction();
+        String id = auction.getId();
+        service.startAuction(id);
+        service.placeBid(id, "opening", 100);
+        int bidders = 12;
+        var ready = new CountDownLatch(bidders);
+        var start = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(bidders)) {
+            var results = new ArrayList<java.util.concurrent.Future<Boolean>>();
+            for (int i = 1; i <= bidders; i++) {
+                int amount = 100 + 10 * i;
+                results.add(pool.submit(() -> {
+                    ready.countDown();
+                    assertTrue(start.await(5, TimeUnit.SECONDS));
+                    try {
+                        service.placeBid(id, "bidder-" + amount, amount);
+                        return true;
+                    } catch (InvalidBidException outbid) {
+                        return false;
+                    }
+                }));
+            }
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            int accepted = 1;
+            for (var result : results) if (result.get(5, TimeUnit.SECONDS)) accepted++;
+            assertEquals(accepted, committed.size());
+        }
+        for (int i = 1; i < committed.size(); i++) assertTrue(committed.get(i) > committed.get(i - 1));
+        service.endAuction(id);
+        assertEquals(220, auction.getCurrentPrice());
+        assertEquals(220.0, committed.getLast());
+        assertEquals("bidder-220", auction.getCurrentWinnerId());
     }
 
     @Test
