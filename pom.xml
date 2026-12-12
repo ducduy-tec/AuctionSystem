@@ -13,6 +13,9 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <junit.version>5.12.1</junit.version>
         <javafx.platform>win</javafx.platform>
+        <auction.buildDir>target</auction.buildDir>
+        <auction.releaseDir>${project.basedir}/releases</auction.releaseDir>
+        <maven.jar.forceCreation>true</maven.jar.forceCreation>
     </properties>
 
     <profiles>
@@ -96,6 +99,8 @@
     </dependencies>
 
     <build>
+        <defaultGoal>package</defaultGoal>
+        <directory>${project.basedir}/${auction.buildDir}</directory>
         <sourceDirectory>${project.basedir}/client/main/java</sourceDirectory>
         <testSourceDirectory>${project.basedir}/server/src/test/java</testSourceDirectory>
         <resources>
@@ -113,6 +118,103 @@
             </resource>
         </resources>
         <plugins>
+            <!-- Remove stale classes and resources when a source file is renamed or deleted. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <version>3.2.0</version>
+                <executions>
+                    <execution>
+                        <id>refresh-classes</id>
+                        <phase>initialize</phase>
+                        <goals><goal>clean</goal></goals>
+                        <configuration>
+                            <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                            <filesets>
+                                <fileset><directory>${project.build.outputDirectory}</directory></fileset>
+                                <fileset><directory>${project.build.testOutputDirectory}</directory></fileset>
+                            </filesets>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.0</version>
+                <configuration>
+                    <createDependencyReducedPom>false</createDependencyReducedPom>
+                    <filters>
+                        <filter>
+                            <artifact>*:*</artifact>
+                            <excludes>
+                                <exclude>META-INF/*.SF</exclude>
+                                <exclude>META-INF/*.DSA</exclude>
+                                <exclude>META-INF/*.RSA</exclude>
+                                <exclude>module-info.class</exclude>
+                                <exclude>META-INF/versions/**/module-info.class</exclude>
+                            </excludes>
+                        </filter>
+                    </filters>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>server-jar</id>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <outputFile>${auction.releaseDir}/server.jar</outputFile>
+                            <artifactSet>
+                                <excludes>
+                                    <exclude>org.openjfx:*</exclude>
+                                    <exclude>org.kordamp.bootstrapfx:*</exclude>
+                                </excludes>
+                            </artifactSet>
+                            <filters combine.children="append">
+                                <filter>
+                                    <artifact>com.auction:auction-system</artifact>
+                                    <excludes><exclude>com/auction/client/**</exclude></excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>com.auction.server.websocket.AuctionWebSocketServer</mainClass>
+                                    <manifestEntries><Multi-Release>true</Multi-Release></manifestEntries>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>client-jar</id>
+                        <phase>package</phase>
+                        <goals><goal>shade</goal></goals>
+                        <configuration>
+                            <outputFile>${auction.releaseDir}/client.jar</outputFile>
+                            <artifactSet>
+                                <excludes><exclude>org.xerial:sqlite-jdbc</exclude></excludes>
+                            </artifactSet>
+                            <filters combine.children="append">
+                                <filter>
+                                    <artifact>com.auction:auction-system</artifact>
+                                    <excludes>
+                                        <exclude>com/auction/server/**</exclude>
+                                        <exclude>com/auction/client/Launcher.class</exclude>
+                                        <exclude>schema.sql</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>com.auction.client.ClientLauncher</mainClass>
+                                    <manifestEntries><Multi-Release>true</Multi-Release></manifestEntries>
+                                </transformer>
+                            </transformers>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>

@@ -20,19 +20,46 @@ import java.util.Properties;
 
 public final class AppConfig {
     private static final String FILE_NAME = "config.properties";
+    private static final Path CONFIG_FILE = locateConfig();
     private static final Properties VALUES = load();
     private static final String SERVER_HOST = resolveServerHost();
 
     private AppConfig() {}
+
+    private static Path locateConfig() {
+        try {
+            Path code = Path.of(AppConfig.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            return locateConfig(Path.of("").toAbsolutePath(), code);
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException("Không thể xác định thư mục ứng dụng.", e);
+        }
+    }
+
+    static Path locateConfig(Path workingDirectory, Path code) {
+        Path local = workingDirectory.resolve(FILE_NAME);
+        if (Files.isRegularFile(local)) return local;
+
+        boolean packaged = Files.isRegularFile(code);
+        Path directory = packaged ? code.getParent() : code;
+        Path adjacent = directory.resolve(FILE_NAME);
+        // target/classes contains Maven's copy. Prefer the editable project configuration.
+        if (packaged && Files.isRegularFile(adjacent)) return adjacent;
+        Path buildDir = packaged ? directory : directory.getParent();
+        Path project = buildDir == null ? null : buildDir.getParent();
+        if (project != null && Files.isRegularFile(project.resolve("pom.xml"))
+                && Files.isRegularFile(project.resolve(FILE_NAME))) {
+            return project.resolve(FILE_NAME);
+        }
+        return packaged ? adjacent : local;
+    }
 
     private static Properties load() {
         Properties values = new Properties();
         try (InputStream defaults = AppConfig.class.getResourceAsStream("/" + FILE_NAME)) {
             if (defaults == null) throw new IllegalStateException("Thiếu tài nguyên " + FILE_NAME);
             values.load(new InputStreamReader(defaults, StandardCharsets.UTF_8));
-            Path local = Path.of(FILE_NAME);
-            if (Files.exists(local)) {
-                try (Reader reader = Files.newBufferedReader(local, StandardCharsets.UTF_8)) {
+            if (Files.exists(CONFIG_FILE)) {
+                try (Reader reader = Files.newBufferedReader(CONFIG_FILE, StandardCharsets.UTF_8)) {
                     values.load(reader);
                 }
             }
@@ -49,7 +76,19 @@ public final class AppConfig {
     }
 
     public static String databaseUrl() {
-        return required("database.url");
+        return resolveDatabaseUrl(required("database.url"), CONFIG_FILE.getParent());
+    }
+
+    static String resolveDatabaseUrl(String url, Path directory) {
+        String prefix = "jdbc:sqlite:";
+        if (!url.startsWith(prefix)) return url;
+        String location = url.substring(prefix.length());
+        int query = location.indexOf('?');
+        String filename = query < 0 ? location : location.substring(0, query);
+        if (filename.isEmpty() || filename.startsWith(":") || filename.startsWith("file:")) return url;
+        Path path = Path.of(filename);
+        if (path.isAbsolute()) return url;
+        return prefix + directory.resolve(path).normalize() + location.substring(filename.length());
     }
 
     public static String serverHost() {
