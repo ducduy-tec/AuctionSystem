@@ -39,15 +39,29 @@ public class AutoBidService {
     private final AuctionDao auctionDao;
     private final BidDao bidDao;
     private final AutoBidDao autoBidDao;
+    private final ConnectionProvider connectionProvider;
 
     public AutoBidService() {
-        this(new AuctionDaoImpl(), new BidDaoImpl(), new AutoBidDaoImpl());
+        this(new AuctionDaoImpl(), new BidDaoImpl(), new AutoBidDaoImpl(),
+                () -> DatabaseConnection.getInstance().getConnection());
     }
 
     public AutoBidService(AuctionDao auctionDao, BidDao bidDao, AutoBidDao autoBidDao) {
+        this(auctionDao, bidDao, autoBidDao,
+                () -> DatabaseConnection.getInstance().getConnection());
+    }
+
+    public AutoBidService(AuctionDao auctionDao, BidDao bidDao, AutoBidDao autoBidDao,
+                          ConnectionProvider connectionProvider) {
         this.auctionDao = Objects.requireNonNull(auctionDao, "auctionDao không được null");
         this.bidDao = Objects.requireNonNull(bidDao, "bidDao không được null");
         this.autoBidDao = Objects.requireNonNull(autoBidDao, "autoBidDao không được null");
+        this.connectionProvider = Objects.requireNonNull(connectionProvider, "connectionProvider không được null");
+    }
+
+    @FunctionalInterface
+    public interface ConnectionProvider {
+        Connection getConnection() throws SQLException;
     }
 
     /** Places a manual bid and resolves all active proxy bids in the same transaction. */
@@ -61,7 +75,7 @@ public class AutoBidService {
 
         ReentrantLock lock = AuctionLockManager.lockFor(auctionId);
         lock.lock();
-        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+        try (Connection connection = connectionProvider.getConnection()) {
             connection.setAutoCommit(false);
             try {
                 Auction auction = requireRunningAuction(connection, auctionId);
@@ -108,7 +122,7 @@ public class AutoBidService {
 
         ReentrantLock lock = AuctionLockManager.lockFor(auctionId);
         lock.lock();
-        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+        try (Connection connection = connectionProvider.getConnection()) {
             connection.setAutoCommit(false);
             try {
                 Auction auction = requireRunningAuction(connection, auctionId);
@@ -146,7 +160,7 @@ public class AutoBidService {
 
         ReentrantLock lock = AuctionLockManager.lockFor(auctionId);
         lock.lock();
-        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+        try (Connection connection = connectionProvider.getConnection()) {
             connection.setAutoCommit(false);
             try {
                 autoBidDao.deactivate(connection, auctionId, bidderId);
@@ -168,7 +182,7 @@ public class AutoBidService {
     public AutoBid getAutoBid(String auctionId, String bidderId) throws DataAccessException {
         requireId(auctionId, "auctionId");
         requireId(bidderId, "bidderId");
-        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+        try (Connection connection = connectionProvider.getConnection()) {
             return autoBidDao.findByAuctionAndBidder(connection, auctionId, bidderId);
         } catch (SQLException e) {
             throw new DataAccessException("Không thể tải cấu hình auto bid.", e);
@@ -180,7 +194,7 @@ public class AutoBidService {
         requireId(auctionId, "auctionId");
         ReentrantLock lock = AuctionLockManager.lockFor(auctionId);
         lock.lock();
-        try (Connection connection = DatabaseConnection.getInstance().getConnection()) {
+        try (Connection connection = connectionProvider.getConnection()) {
             connection.setAutoCommit(false);
             try {
                 Auction auction = auctionDao.findById(connection, auctionId);
