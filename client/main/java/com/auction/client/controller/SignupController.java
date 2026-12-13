@@ -1,13 +1,12 @@
 package com.auction.client.controller;
 
-import com.auction.client.util.PasswordUtil;
+import com.auction.client.network.AuctionWebSocketClient;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.exception.DataAccessException;
-import com.auction.common.model.user.Bidder;
-import com.auction.common.model.user.Seller;
-import com.auction.common.model.user.User;
-import com.auction.server.dao.impl.UserDaoImpl;
+import com.auction.common.protocol.dto.UserDTO;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -27,6 +26,8 @@ public class SignupController {
     @FXML private ToggleButton   sellerToggle;
     @FXML private Label          errorLabel;
     @FXML private Button         signupButton;
+
+    private final Gson gson = new Gson();
 
     @FXML private void initialize() {
         hideError();
@@ -64,7 +65,7 @@ public class SignupController {
         }
     }
 
-    @FXML private void handleSignup() throws IOException {
+    @FXML private void handleSignup() {
         String username = text(usernameField);
         String email    = text(emailField);
         String password = passwordField.getText()        == null ? "" : passwordField.getText();
@@ -84,22 +85,33 @@ public class SignupController {
             showError("Mật khẩu xác nhận không khớp."); return;
         }
 
-        try {
-            UserDaoImpl dao = new UserDaoImpl();
-            if (dao.findByUsername(username) != null) {
-                showError("Tên đăng nhập đã tồn tại.");
-                return;
-            }
-            String hash = PasswordUtil.hash(password);
-            User newUser = role.equals("SELLER")
-                    ? new Seller(null, username, hash, username, email, "")
-                    : new Bidder(null, username, hash, username, email, 0.0, "");
-            dao.insert(newUser);
-            UserSession.login(newUser.getId(), username, username, role);
-            SceneNavigator.goHome(signupButton);
-        } catch (DataAccessException e) {
-            showError("Lỗi: " + e.getMessage());
-        }
+        signupButton.setDisable(true);
+        AuctionWebSocketClient.getInstance().register(username, password, role, username, email)
+                .thenAccept(res -> Platform.runLater(() -> {
+                    signupButton.setDisable(false);
+                    if (Boolean.TRUE.equals(res.ok) && res.payload != null) {
+                        JsonObject data = res.payload.getAsJsonObject();
+                        UserDTO user = gson.fromJson(data.get("user"), UserDTO.class);
+                        UserSession.login(user.id, user.username, user.username, user.role);
+                        try {
+                            SceneNavigator.goHome(signupButton);
+                        } catch (IOException e) {
+                            showError("Lỗi chuyển màn hình: " + e.getMessage());
+                        }
+                    } else {
+                        String msg = (res.error != null && res.error.message != null)
+                                ? res.error.message
+                                : "Đăng ký thất bại.";
+                        showError(msg);
+                    }
+                }))
+                .exceptionally(ex -> {
+                    Platform.runLater(() -> {
+                        signupButton.setDisable(false);
+                        showError("Không thể kết nối tới máy chủ: " + ex.getCause().getMessage());
+                    });
+                    return null;
+                });
     }
 
     @FXML private void handleLogin() throws IOException {

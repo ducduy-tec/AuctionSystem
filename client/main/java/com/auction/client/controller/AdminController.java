@@ -2,26 +2,33 @@ package com.auction.client.controller;
 
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
+import com.auction.client.network.AuctionWebSocketClient;
 import com.auction.client.util.AuctionMapper;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.exception.DataAccessException;
-import com.auction.common.model.Auction;
-import com.auction.common.model.item.Item;
-import com.auction.server.dao.impl.AuctionDaoImpl;
-import com.auction.server.dao.impl.BidDaoImpl;
-import com.auction.server.dao.impl.ItemDaoImpl;
+import com.auction.common.protocol.dto.AuctionDTO;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.geometry.Pos;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
 
 import java.io.IOException;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 
 public class AdminController {
@@ -38,37 +45,37 @@ public class AdminController {
     @FXML private ToggleButton  chipFinished;
     @FXML private ToggleButton  chipCancelled;
 
+    private final Gson gson = new Gson();
     private final List<AuctionItem> allItems = new ArrayList<>();
     private String activeFilter = "ALL";
-    private final List<Auction> allAuctions = new ArrayList<>();
 
     @FXML
     private void initialize() {
         String name = UserSession.getInstance().getUsername();
         adminNameLabel.setText(name != null && !name.isBlank() ? name : "Admin");
-        loadFromDb();
-        renderRows();
+        loadFromServer();
     }
 
-    private void loadFromDb() {
-        try {
-            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-            ItemDaoImpl    itemDao    = new ItemDaoImpl();
-            BidDaoImpl     bidDao     = new BidDaoImpl();
-
-            List<Auction> auctions = auctionDao.findAll();
-            for (Auction auction : auctions) {
-                Item item = itemDao.findById(auction.getItemId());
-                if (item == null) continue;
-                int bidCount = bidDao.findByAuctionId(auction.getId()).size();
-                AuctionItem ai = AuctionMapper.toAuctionItem(auction, item, bidCount, null);
-                AuctionMapper.syncExpiredStatusIfNeeded(auction, ai.getStatus());
-                allItems.add(ai);
-                allAuctions.add(auction);
-            }
-        } catch (DataAccessException e) {
-            System.err.println("[AdminController] Lỗi tải dữ liệu: " + e.getMessage());
-        }
+    private void loadFromServer() {
+        AuctionWebSocketClient.getInstance().listAuctions(null, null)
+                .thenAccept(res -> Platform.runLater(() -> {
+                    if (Boolean.TRUE.equals(res.ok) && res.payload != null) {
+                        allItems.clear();
+                        JsonObject data = res.payload.getAsJsonObject();
+                        JsonArray arr = data.getAsJsonArray("auctions");
+                        if (arr != null) {
+                            for (JsonElement el : arr) {
+                                AuctionDTO dto = gson.fromJson(el, AuctionDTO.class);
+                                allItems.add(AuctionMapper.fromDTO(dto));
+                            }
+                        }
+                        renderRows();
+                    }
+                }))
+                .exceptionally(ex -> {
+                    System.err.println("[AdminController] Lỗi tải dữ liệu từ Server: " + ex.getMessage());
+                    return null;
+                });
     }
 
     @FXML private void handleNavAuctions() {}
@@ -206,49 +213,34 @@ public class AdminController {
                         + "Hành động này không thể hoàn tác.");
         if (!confirmed) return;
 
-        try {
-            AuctionDaoImpl dao = new AuctionDaoImpl();
-            Auction auction = allAuctions.stream()
-                    .filter(a -> a.getId().equals(item.getId()))
-                    .findFirst().orElse(null);
-            if (auction != null) {
-                auction.setStatus(com.auction.common.model.AuctionStatus.CANCELED);
-                dao.update(auction);
-            }
-        } catch (DataAccessException e) {
-            showError("Không thể hủy phiên trong DB: " + e.getMessage());
-            return;
-        }
-
-        item.setStatus(AuctionStatus.CANCELLED);
-        renderRows();
+        AuctionWebSocketClient.getInstance().cancelAuction(item.getId())
+                .thenAccept(res -> Platform.runLater(() -> {
+                    if (Boolean.TRUE.equals(res.ok)) {
+                        item.setStatus(AuctionStatus.CANCELLED);
+                        renderRows();
+                    } else {
+                        String err = (res.error != null && res.error.message != null)
+                                ? res.error.message : "Không thể hủy phiên.";
+                        showError(err);
+                    }
+                }))
+                .exceptionally(ex -> {
+                    Platform.runLater(() -> showError("Lỗi kết nối server: " + ex.getMessage()));
+                    return null;
+                });
     }
 
     private void handleDelete(AuctionItem item) {
         boolean confirmed = confirm(
                 "Xóa sản phẩm",
-                "Bạn có chắc chắn muốn xóa \"" + item.getName() + "\" không?\n"
-                        + "Phiên đấu giá liên quan cũng sẽ bị xóa.");
+                "Bạn có chắc chắn muốn xóa \"" + item.getName() + "\" khỏi danh sách hiển thị không?");
         if (!confirmed) return;
 
-        try {
-            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-            ItemDaoImpl    itemDao    = new ItemDaoImpl();
-            Auction auction = allAuctions.stream()
-                    .filter(a -> a.getId().equals(item.getId()))
-                    .findFirst().orElse(null);
-            if (auction != null) {
-                try { auctionDao.delete(auction.getId()); } catch (DataAccessException ignored) {}
-                try { itemDao.delete(auction.getItemId()); } catch (DataAccessException ignored) {}
-                allAuctions.remove(auction);
-            }
-        } catch (Exception e) {
-            showError("Lỗi khi xóa: " + e.getMessage());
-            return;
-        }
-
-        allItems.remove(item);
-        renderRows();
+        AuctionWebSocketClient.getInstance().cancelAuction(item.getId())
+                .thenAccept(res -> Platform.runLater(() -> {
+                    allItems.remove(item);
+                    renderRows();
+                }));
     }
 
     private static boolean confirm(String title, String message) {

@@ -1,17 +1,17 @@
 package com.auction.client.controller;
 
+import com.auction.client.model.AuctionItem;
+import com.auction.client.network.AuctionWebSocketClient;
 import com.auction.client.util.AuctionMapper;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.exception.DataAccessException;
-import com.auction.common.model.Auction;
-import com.auction.common.model.AuctionStatus;
-import com.auction.common.model.item.Art;
-import com.auction.common.model.item.Electronics;
-import com.auction.common.model.item.Item;
-import com.auction.common.model.item.Vehicle;
-import com.auction.server.dao.impl.AuctionDaoImpl;
-import com.auction.server.dao.impl.ItemDaoImpl;
+import com.auction.common.protocol.dto.AuctionDTO;
+import com.auction.common.protocol.dto.ItemDTO;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -25,9 +25,11 @@ import java.io.IOException;
 import java.text.NumberFormat;
 import java.time.DateTimeException;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -63,16 +65,15 @@ public class MyProductsController {
     @FXML private VBox myProductsList;
     @FXML private Button homeNav;
 
-    private final List<Auction>  myAuctions = new ArrayList<>();
-    private final List<Item>     myItems    = new ArrayList<>();
+    private final Gson gson = new Gson();
+    private final List<AuctionDTO> myAuctionDtos = new ArrayList<>();
 
     @FXML
     private void initialize() {
         itemTypeCombo.getItems().addAll(TYPE_ELECTRONICS, TYPE_ART, TYPE_VEHICLE);
         itemTypeCombo.valueProperty().addListener((obs, oldVal, newVal) -> updateTypeFields(newVal));
         updateTypeFields(null);
-        loadFromDb();
-        renderMyProducts();
+        loadFromServer();
     }
 
     @FXML private void handleHome()        throws IOException { SceneNavigator.goHome(homeNav); }
@@ -109,9 +110,9 @@ public class MyProductsController {
             showCreateMessage("Vui lòng nhập tên sản phẩm và giá khởi điểm.", false); return;
         }
 
-        double price;
+        long price;
         try {
-            price = Double.parseDouble(priceText.replace(".", "").replace(",", ""));
+            price = (long) Double.parseDouble(priceText.replace(".", "").replace(",", ""));
         } catch (NumberFormatException e) {
             showCreateMessage("Giá khởi điểm không hợp lệ.", false); return;
         }
@@ -128,69 +129,84 @@ public class MyProductsController {
             showCreateMessage(e.getMessage(), false); return;
         }
 
-        String sellerId = UserSession.getInstance().getUserId();
-        if (sellerId == null || sellerId.isBlank()) {
-            showCreateMessage("Không xác định được tài khoản người bán. Vui lòng đăng nhập lại.", false); return;
-        }
-
-        Item item;
+        String extraInfo;
         try {
-            item = buildItem(type, title, description, price, sellerId);
+            extraInfo = buildExtraSummary(type);
         } catch (IllegalArgumentException e) {
             showCreateMessage(e.getMessage(), false); return;
         }
 
-        try {
-            ItemDaoImpl    itemDao    = new ItemDaoImpl();
-            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-            itemDao.insert(item);
-            Auction auction = new Auction(null, item.getId(), sellerId, price, 0.0, startTime, endTime);
-            auction.setStatus(startTime.isAfter(LocalDateTime.now())
-                    ? AuctionStatus.OPEN
-                    : AuctionStatus.RUNNING);
-            auctionDao.insert(auction);
+        String fullDescription = description.isEmpty() ? extraInfo : description + " (" + extraInfo + ")";
+        String apiType = mapTypeToApi(type);
+        long startMillis = startTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long endMillis = endTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long defaultStep = Math.max(10_000L, price / 20);
 
-            myItems.add(item);
-            myAuctions.add(auction);
-
-        } catch (DataAccessException e) {
-            showCreateMessage("Lỗi lưu dữ liệu: " + e.getMessage(), false); return;
-        }
-
-        clearCreateForm();
-        showCreateMessage("Đã tạo sản phẩm \"" + title + "\".", true);
-        renderMyProducts();
+        AuctionWebSocketClient client = AuctionWebSocketClient.getInstance();
+        client.createItem(apiType, title, fullDescription, price)
+                .thenCompose(itemRes -> {
+                    if (!Boolean.TRUE.equals(itemRes.ok) || itemRes.payload == null) {
+                        String err = (itemRes.error != null && itemRes.error.message != null)
+                                ? itemRes.error.message : "Tạo sản phẩm thất bại.";
+                        throw new RuntimeException(err);
+                    }
+                    JsonObject itemData = itemRes.payload.getAsJsonObject();
+                    ItemDTO createdItem = gson.fromJson(itemData.get("item"), ItemDTO.class);
+                    return client.createAuction(createdItem.id, defaultStep, startMillis, endMillis);
+                })
+                .thenAccept(aucRes -> Platform.runLater(() -> {
+                    if (Boolean.TRUE.equals(aucRes.ok)) {
+                        clearCreateForm();
+                        showCreateMessage("Đã tạo sản phẩm \"" + title + "\" và mở phiên đấu giá.", true);
+                        loadFromServer();
+                    } else {
+                        String err = (aucRes.error != null && aucRes.error.message != null)
+                                ? aucRes.error.message : "Mở phiên đấu giá thất bại.";
+                        showCreateMessage(err, false);
+                    }
+                }))
+                .exceptionally(ex -> {
+                    Platform.runLater(() -> {
+                        Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
+                        showCreateMessage(cause.getMessage(), false);
+                    });
+                    return null;
+                });
     }
 
-    private void loadFromDb() {
-        myItems.clear();
-        myAuctions.clear();
-
+    private void loadFromServer() {
         String sellerId = UserSession.getInstance().getUserId();
-        if (sellerId == null || sellerId.isBlank()) return;
-
-        try {
-            ItemDaoImpl    itemDao    = new ItemDaoImpl();
-            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-
-            List<Item>    items    = itemDao.findBySellerId(sellerId);
-            List<Auction> auctions = auctionDao.findAll();
-
-            for (Item item : items) {
-                Auction matched = auctions.stream()
-                        .filter(a -> a.getItemId().equals(item.getId()))
-                        .findFirst().orElse(null);
-                myItems.add(item);
-                myAuctions.add(matched);
-            }
-        } catch (DataAccessException e) {
-            System.err.println("[MyProductsController] Không thể tải sản phẩm: " + e.getMessage());
+        if (sellerId == null || sellerId.isBlank()) {
+            renderMyProducts();
+            return;
         }
+
+        AuctionWebSocketClient.getInstance().listAuctions(null, null)
+                .thenAccept(res -> Platform.runLater(() -> {
+                    if (Boolean.TRUE.equals(res.ok) && res.payload != null) {
+                        myAuctionDtos.clear();
+                        JsonObject data = res.payload.getAsJsonObject();
+                        JsonArray arr = data.getAsJsonArray("auctions");
+                        if (arr != null) {
+                            for (JsonElement el : arr) {
+                                AuctionDTO dto = gson.fromJson(el, AuctionDTO.class);
+                                if (dto.item != null && sellerId.equals(dto.item.sellerId)) {
+                                    myAuctionDtos.add(dto);
+                                }
+                            }
+                        }
+                        renderMyProducts();
+                    }
+                }))
+                .exceptionally(ex -> {
+                    System.err.println("[MyProductsController] Không thể tải sản phẩm: " + ex.getMessage());
+                    return null;
+                });
     }
 
     private void renderMyProducts() {
         myProductsList.getChildren().clear();
-        if (myItems.isEmpty()) {
+        if (myAuctionDtos.isEmpty()) {
             Label empty = new Label("Chưa có sản phẩm nào. Tạo sản phẩm ở form phía trên.");
             empty.getStyleClass().add("product-row-meta");
             myProductsList.getChildren().add(empty);
@@ -198,32 +214,34 @@ public class MyProductsController {
         }
 
         DateTimeFormatter clock = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-        for (int i = 0; i < myItems.size(); i++) {
-            Item    item    = myItems.get(i);
-            Auction auction = i < myAuctions.size() ? myAuctions.get(i) : null;
+        for (AuctionDTO dto : myAuctionDtos) {
+            ItemDTO item = dto.item;
+            AuctionItem mapped = AuctionMapper.fromDTO(dto);
 
             VBox row = new VBox(4);
             row.getStyleClass().add("product-row");
 
-            Label name = new Label(item.getTitle());
+            Label name = new Label(item != null && item.name != null ? item.name : "Sản phẩm #" + dto.id);
             name.getStyleClass().add("product-row-title");
 
-            Label meta = new Label(categoryLabel(item) + "  ·  " + formatVnd(item.getStartingPrice())
-                    + "  ·  " + extraSummary(item));
+            String desc = (item != null && item.description != null && !item.description.isBlank())
+                    ? "  ·  " + item.description : "";
+            long startPrice = item != null ? item.startingPrice : dto.currentPrice;
+
+            Label meta = new Label(mapped.getCategory() + "  ·  " + formatVnd(startPrice) + desc);
             meta.getStyleClass().add("product-row-meta");
             meta.setWrapText(true);
 
-            row.getChildren().addAll(name, meta);
+            row.getChildren().add(name);
+            row.getChildren().add(meta);
 
-            if (auction != null) {
-                com.auction.client.model.AuctionStatus clientStatus = AuctionMapper.mapStatus(auction.getStatus());
-                Label statusLbl = new Label(clientStatus.getLabel());
-                statusLbl.getStyleClass().add("product-row-meta");
-
-                Label schedule = new Label("Bắt đầu " + auction.getStartTime().format(clock)
-                        + "  ·  Kết thúc " + auction.getEndTime().format(clock)
-                        + "  ·  " + formatSpan(Duration.between(auction.getStartTime(), auction.getEndTime()))
-                        + "  ·  " + clientStatus.getLabel());
+            if (dto.startTime > 0 && dto.endTime > 0) {
+                LocalDateTime st = Instant.ofEpochMilli(dto.startTime).atZone(ZoneId.systemDefault()).toLocalDateTime();
+                LocalDateTime et = Instant.ofEpochMilli(dto.endTime).atZone(ZoneId.systemDefault()).toLocalDateTime();
+                Label schedule = new Label("Bắt đầu " + st.format(clock)
+                        + "  ·  Kết thúc " + et.format(clock)
+                        + "  ·  " + formatSpan(Duration.between(st, et))
+                        + "  ·  " + mapped.getStatus().getLabel());
                 schedule.getStyleClass().add("product-row-meta");
                 schedule.setWrapText(true);
                 row.getChildren().add(schedule);
@@ -240,49 +258,29 @@ public class MyProductsController {
         hideCreateMessage();
     }
 
-    private Item buildItem(String type, String title, String description, double price, String sellerId) {
+    private static String mapTypeToApi(String type) {
         return switch (type) {
-            case TYPE_ELECTRONICS -> new Electronics(
-                    null, title, description, price, sellerId,
-                    required(brandField, "thương hiệu"),
-                    required(electronicsModelField, "model"),
-                    parseInt(warrantyField, "số tháng bảo hành"));
-            case TYPE_ART -> new Art(
-                    null, title, description, price, sellerId,
-                    required(artistField, "nghệ sĩ"),
-                    parseInt(yearCreatedField, "năm sáng tác"),
-                    required(mediumField, "chất liệu"));
-            case TYPE_VEHICLE -> new Vehicle(
-                    null, title, description, price, sellerId,
-                    required(makeField, "hãng xe"),
-                    required(vehicleModelField, "dòng xe"),
-                    parseInt(manufacturingYearField, "năm sản xuất"),
-                    parseDouble(mileageField, "số km"));
+            case TYPE_ELECTRONICS -> "ELECTRONICS";
+            case TYPE_ART         -> "ART";
+            case TYPE_VEHICLE     -> "VEHICLE";
+            default               -> "ELECTRONICS";
+        };
+    }
+
+    private String buildExtraSummary(String type) {
+        return switch (type) {
+            case TYPE_ELECTRONICS -> required(brandField, "thương hiệu") + " "
+                    + required(electronicsModelField, "model") + " · BH "
+                    + parseInt(warrantyField, "số tháng bảo hành") + " tháng";
+            case TYPE_ART -> required(artistField, "nghệ sĩ") + " · "
+                    + parseInt(yearCreatedField, "năm sáng tác") + " · "
+                    + required(mediumField, "chất liệu");
+            case TYPE_VEHICLE -> required(makeField, "hãng xe") + " "
+                    + required(vehicleModelField, "dòng xe") + " · "
+                    + parseInt(manufacturingYearField, "năm sản xuất") + " · "
+                    + parseDouble(mileageField, "số km") + " km";
             default -> throw new IllegalArgumentException("Loại sản phẩm không hỗ trợ.");
         };
-    }
-
-    private static String categoryLabel(Item item) {
-        return switch (item.getCategory()) {
-            case "ELECTRONICS" -> TYPE_ELECTRONICS;
-            case "ART"         -> TYPE_ART;
-            case "VEHICLE"     -> TYPE_VEHICLE;
-            default            -> item.getCategory();
-        };
-    }
-
-    private static String extraSummary(Item item) {
-        if (item instanceof Electronics e) {
-            return e.getBrand() + " " + e.getModel() + " · BH " + e.getWarrantyMonths() + " tháng";
-        }
-        if (item instanceof Art a) {
-            return a.getArtist() + " · " + a.getYearCreated() + " · " + a.getMedium();
-        }
-        if (item instanceof Vehicle v) {
-            return v.getMake() + " " + v.getModelName() + " · " + v.getManufacturingYear()
-                    + " · " + v.getMileage() + " km";
-        }
-        return "";
     }
 
     private void clearCreateForm() {
@@ -349,7 +347,7 @@ public class MyProductsController {
         } catch (DateTimeException e) {
             throw new IllegalArgumentException("Thời gian bắt đầu không hợp lệ.");
         }
-        if (start.isBefore(LocalDateTime.now()))
+        if (start.isBefore(LocalDateTime.now().minusMinutes(1)))
             throw new IllegalArgumentException("Thời gian bắt đầu phải từ bây giờ trở đi.");
         return start;
     }
