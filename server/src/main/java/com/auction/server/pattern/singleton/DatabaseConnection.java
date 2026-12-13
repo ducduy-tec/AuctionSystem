@@ -1,5 +1,6 @@
 package com.auction.server.pattern.singleton;
 
+import com.auction.common.config.AppConfig;
 import com.auction.common.exception.DataAccessException;
 import org.sqlite.SQLiteDataSource;
 
@@ -12,14 +13,15 @@ import java.sql.Statement;
 
 public class DatabaseConnection {
 
-    private static final String DB_URL = "jdbc:sqlite:auction.db";
     private static volatile DatabaseConnection instance;
     private final SQLiteDataSource dataSource;
 
     private DatabaseConnection() {
         dataSource = new SQLiteDataSource();
-        dataSource.setUrl(DB_URL);
+        var database = AppConfig.load().databaseUrl();
+        dataSource.setUrl(database);
         initSchema();
+        System.out.println("SQLite: " + database);
     }
 
     public static DatabaseConnection getInstance() {

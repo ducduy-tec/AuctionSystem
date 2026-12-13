@@ -1,5 +1,6 @@
 package com.auction.server.network;
 
+import com.auction.common.config.AppConfig;
 import com.auction.server.pattern.singleton.DatabaseConnection;
 
 import java.util.concurrent.Executors;
@@ -8,10 +9,10 @@ import java.util.concurrent.TimeUnit;
 
 public class ServerMain {
     public static void main(String[] args) {
-        int port = 8080;
+        var address = AppConfig.load().serverAddress();
         DatabaseConnection.getInstance();
 
-        AuctionWebSocketServer server = new AuctionWebSocketServer(port);
+        AuctionWebSocketServer server = new AuctionWebSocketServer(address);
         server.start();
 
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();

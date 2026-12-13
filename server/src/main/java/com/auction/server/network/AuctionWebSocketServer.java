@@ -68,7 +68,11 @@ public class AuctionWebSocketServer extends WebSocketServer {
     private final Map<String, Set<WebSocket>> auctionRooms = new ConcurrentHashMap<>();
 
     public AuctionWebSocketServer(int port) {
-        super(new InetSocketAddress(port));
+        this(new InetSocketAddress(port));
+    }
+
+    public AuctionWebSocketServer(InetSocketAddress address) {
+        super(address);
         this.auctionService = new AuctionService();
         this.userDao = new UserDaoImpl();
         this.itemDao = new ItemDaoImpl();

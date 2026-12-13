@@ -1,5 +1,6 @@
 package com.auction.client.network;
 
+import com.auction.common.config.AppConfig;
 import com.auction.common.protocol.Action;
 import com.auction.common.protocol.EventType;
 import com.auction.common.protocol.Message;
@@ -32,11 +33,7 @@ public class AuctionWebSocketClient extends WebSocketClient {
 
     public static synchronized AuctionWebSocketClient getInstance() {
         if (instance == null) {
-            try {
-                instance = new AuctionWebSocketClient(new URI("ws://localhost:8080"));
-            } catch (Exception e) {
-                throw new RuntimeException("Lỗi khởi tạo URI WebSocket", e);
-            }
+            instance = new AuctionWebSocketClient(AppConfig.load().clientAddress());
         }
         return instance;
     }
