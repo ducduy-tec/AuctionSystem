@@ -2,20 +2,18 @@ package com.auction.client.controller;
 
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
+import com.auction.client.network.AuctionWebSocketClient;
 import com.auction.client.util.AuctionMapper;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.exception.DataAccessException;
-import com.auction.common.model.Auction;
-import com.auction.common.model.item.Item;
-import com.auction.common.model.user.Bidder;
-import com.auction.common.model.user.User;
-import com.auction.server.dao.impl.AuctionDaoImpl;
-import com.auction.server.dao.impl.BidDaoImpl;
-import com.auction.server.dao.impl.ItemDaoImpl;
-import com.auction.server.dao.impl.UserDaoImpl;
+import com.auction.common.protocol.dto.AuctionDTO;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.control.Alert;
@@ -62,6 +60,7 @@ public class HomeController {
 
     private final List<AuctionItem> items = new ArrayList<>();
     private final List<AuctionCardController> cards = new ArrayList<>();
+    private final Gson gson = new Gson();
     private Timeline countdown;
     private String currentSection = "home";
 
@@ -69,7 +68,6 @@ public class HomeController {
     private void initialize() {
         categoryCombo.getItems().addAll("Tất cả danh mục", "Điện tử", "Nghệ thuật", "Xe cộ");
         categoryCombo.getSelectionModel().selectFirst();
-        loadItemsFromDb();
         bindFilters();
         startCountdown();
         auctionFlow.sceneProperty().addListener((obs, oldScene, newScene) -> {
@@ -83,50 +81,30 @@ public class HomeController {
         setUserBlock(
                 (fullName != null && !fullName.isBlank()) ? fullName : "Demo User",
                 (role     != null && !role.isBlank())     ? role     : "BIDDER");
-        loadUserBalance(session);
+        balanceLabel.setText(formatVnd(0.0));
+        loadItemsFromServer();
     }
 
-    private void loadUserBalance(UserSession session) {
-        double balance = 0.00000;
-        String userId = session.getUserId();
-        if (userId != null && !userId.isBlank()) {
-            try {
-                User user = new UserDaoImpl().findById(userId);
-                if (user instanceof Bidder bidder) {
-                    balance = bidder.getBalance();
-                }
-            } catch (DataAccessException ignored) {}
-        }
-        balanceLabel.setText(formatVnd(balance));
-    }
-
-    private void loadItemsFromDb() {
-        try {
-            AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-            ItemDaoImpl    itemDao    = new ItemDaoImpl();
-            BidDaoImpl     bidDao     = new BidDaoImpl();
-            UserDaoImpl    userDao    = new UserDaoImpl();
-
-            List<Auction> auctions = auctionDao.findAll();
-            for (Auction auction : auctions) {
-                Item item = itemDao.findById(auction.getItemId());
-                if (item == null) continue;
-
-                int bidCount = bidDao.findByAuctionId(auction.getId()).size();
-
-                String leaderName = null;
-                if (auction.getCurrentWinnerId() != null) {
-                    User winner = userDao.findById(auction.getCurrentWinnerId());
-                    if (winner != null) leaderName = winner.getFullName();
-                }
-
-                AuctionItem ai = AuctionMapper.toAuctionItem(auction, item, bidCount, leaderName);
-                AuctionMapper.syncExpiredStatusIfNeeded(auction, ai.getStatus());
-                items.add(ai);
-            }
-        } catch (DataAccessException e) {
-            System.err.println("[HomeController] Không thể tải dữ liệu từ DB: " + e.getMessage());
-        }
+    private void loadItemsFromServer() {
+        AuctionWebSocketClient.getInstance().listAuctions(null, null)
+                .thenAccept(res -> Platform.runLater(() -> {
+                    if (Boolean.TRUE.equals(res.ok) && res.payload != null) {
+                        items.clear();
+                        JsonObject data = res.payload.getAsJsonObject();
+                        JsonArray arr = data.getAsJsonArray("auctions");
+                        if (arr != null) {
+                            for (JsonElement el : arr) {
+                                AuctionDTO dto = gson.fromJson(el, AuctionDTO.class);
+                                items.add(AuctionMapper.fromDTO(dto));
+                            }
+                        }
+                        applyFilters();
+                    }
+                }))
+                .exceptionally(ex -> {
+                    System.err.println("[HomeController] Không thể tải dữ liệu từ Server: " + ex.getMessage());
+                    return null;
+                });
     }
 
     public void setUserBlock(String fullName, String role) {
@@ -294,11 +272,7 @@ public class HomeController {
     private void startCountdown() {
         countdown = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
             for (AuctionItem item : items) {
-                AuctionStatus before = item.getStatus();
                 item.tick();
-                if (item.getStatus() != before) {
-                    AuctionMapper.updateStatusInDb(item.getId(), item.getStatus());
-                }
             }
             cards.forEach(AuctionCardController::refresh);
         }));
