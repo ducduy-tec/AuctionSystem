@@ -45,8 +45,16 @@ public class AuctionDaoImpl implements AuctionDao {
 
     @Override
     public Auction findById(String id) throws DataAccessException {
-        try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID_SQL)) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
+            return findById(conn, id);
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể tìm phiên đấu giá có id = " + id, e);
+        }
+    }
+
+    @Override
+    public Auction findById(Connection conn, String id) throws DataAccessException {
+        try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID_SQL)) {
             ps.setString(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? mapRow(rs) : null;
@@ -86,8 +94,16 @@ public class AuctionDaoImpl implements AuctionDao {
 
     @Override
     public void update(Auction auction) throws DataAccessException {
-        try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(UPDATE_SQL)) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
+            update(conn, auction);
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể cập nhật phiên đấu giá id = " + auction.getId(), e);
+        }
+    }
+
+    @Override
+    public void update(Connection conn, Auction auction) throws DataAccessException {
+        try (PreparedStatement ps = conn.prepareStatement(UPDATE_SQL)) {
             fillParameters(ps, auction);
             ps.setString(9, auction.getId());
             if (ps.executeUpdate() == 0) {

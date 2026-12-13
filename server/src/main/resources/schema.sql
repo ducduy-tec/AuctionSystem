@@ -43,3 +43,19 @@ CREATE TABLE IF NOT EXISTS bids (
     FOREIGN KEY (auction_id) REFERENCES auctions (id),
     FOREIGN KEY (bidder_id)  REFERENCES users (id)
 );
+
+CREATE TABLE IF NOT EXISTS auto_bids (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    auction_id    INTEGER NOT NULL,
+    bidder_id     INTEGER NOT NULL,
+    max_bid       REAL    NOT NULL CHECK (max_bid > 0),
+    increment     REAL    NOT NULL CHECK (increment > 0),
+    registered_at TEXT    NOT NULL,
+    active        INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    UNIQUE (auction_id, bidder_id),
+    FOREIGN KEY (auction_id) REFERENCES auctions (id),
+    FOREIGN KEY (bidder_id)  REFERENCES users (id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_auto_bids_active_auction
+    ON auto_bids (auction_id, active, max_bid DESC, registered_at ASC);
