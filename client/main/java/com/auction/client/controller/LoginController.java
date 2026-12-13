@@ -1,11 +1,12 @@
 package com.auction.client.controller;
 
-import com.auction.client.util.PasswordUtil;
+import com.auction.client.network.AuctionWebSocketClient;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.exception.DataAccessException;
-import com.auction.common.model.user.User;
-import com.auction.server.dao.impl.UserDaoImpl;
+import com.auction.common.protocol.dto.UserDTO;
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -19,6 +20,8 @@ public class LoginController {
     @FXML private PasswordField passwordField;
     @FXML private Label errorLabel;
     @FXML private Button loginButton;
+
+    private final Gson gson = new Gson();
 
     @FXML private void initialize() {
         hideError();
@@ -42,27 +45,37 @@ public class LoginController {
             return;
         }
 
-        try {
-            UserDaoImpl dao = new UserDaoImpl();
-            User user = dao.findByUsername(username);
-            if (user == null) {
-                showError("Tên đăng nhập không tồn tại.");
-                return;
-            }
-            String inputHash = PasswordUtil.hash(password);
-            if (!inputHash.equals(user.getPasswordHash())) {
-                showError("Mật khẩu không đúng.");
-                return;
-            }
-            UserSession.login(user.getId(), user.getUsername(), user.getFullName(), user.getRole());
-            if (UserSession.getInstance().isAdmin()) {
-                SceneNavigator.goAdmin(loginButton);
-            } else {
-                SceneNavigator.goHome(loginButton);
-            }
-        } catch (DataAccessException e) {
-            showError("Lỗi kết nối cơ sở dữ liệu: " + e.getMessage());
-        }
+        loginButton.setDisable(true);
+        AuctionWebSocketClient.getInstance().login(username, password)
+                .thenAccept(res -> Platform.runLater(() -> {
+                    loginButton.setDisable(false);
+                    if (Boolean.TRUE.equals(res.ok) && res.payload != null) {
+                        JsonObject data = res.payload.getAsJsonObject();
+                        UserDTO user = gson.fromJson(data.get("user"), UserDTO.class);
+                        UserSession.login(user.id, user.username, user.username, user.role);
+                        try {
+                            if (UserSession.getInstance().isAdmin()) {
+                                SceneNavigator.goAdmin(loginButton);
+                            } else {
+                                SceneNavigator.goHome(loginButton);
+                            }
+                        } catch (IOException e) {
+                            showError("Lỗi chuyển màn hình: " + e.getMessage());
+                        }
+                    } else {
+                        String msg = (res.error != null && res.error.message != null)
+                                ? res.error.message
+                                : "Đăng nhập thất bại.";
+                        showError(msg);
+                    }
+                }))
+                .exceptionally(ex -> {
+                    Platform.runLater(() -> {
+                        loginButton.setDisable(false);
+                        showError("Không thể kết nối tới máy chủ: " + ex.getCause().getMessage());
+                    });
+                    return null;
+                });
     }
 
     @FXML
