@@ -259,9 +259,4 @@ public class AdminController {
         alert.setContentText(message);
         alert.showAndWait();
     }
-
-    public void cancelItem(String id) {
-        allItems.stream().filter(i -> i.getId().equals(id)).findFirst()
-                .ifPresent(i -> { i.setStatus(AuctionStatus.CANCELLED); renderRows(); });
-    }
 }

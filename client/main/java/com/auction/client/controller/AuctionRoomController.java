@@ -463,6 +463,18 @@ public class AuctionRoomController {
     }
 
     private void endAuction() {
+        if (currentAuction != null) {
+            try {
+                Auction fresh = auctionDao.findById(currentAuction.getId());
+                if (fresh != null && fresh.getEndTime() != null
+                        && fresh.getEndTime().isAfter(LocalDateTime.now())) {
+                    currentAuction = fresh;
+                    targetTime = fresh.getEndTime();
+                    showMessage(AntiSniping.MESSAGE);
+                    return;
+                }
+            } catch (DataAccessException ignored) {}
+        }
         roomStatus = AuctionStatus.FINISHED;
         statusLabel.setText(AuctionStatus.FINISHED.getLabel());
         setBidControlsDisabled(true);

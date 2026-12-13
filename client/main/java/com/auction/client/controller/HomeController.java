@@ -167,7 +167,7 @@ public class HomeController {
     private void showWonProducts() {
         currentSection = "won";
         contentTitle.setText("Sản phẩm đã thắng");
-        contentSubtitle.setText("Các sản phẩm mà bạn đang là người dẫn đầu.");
+        contentSubtitle.setText("Các phiên đã kết thúc mà bạn là người dẫn đầu.");
         setActiveNav(wonProductsNav);
         applyFilters();
     }
@@ -201,7 +201,7 @@ public class HomeController {
         String keyword  = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
         String category = categoryCombo.getValue();
         List<AuctionItem> visible = items.stream()
-                .filter(item -> !wonOnly || isCurrentUserLeader(item))
+                .filter(item -> !wonOnly || isWonProduct(item))
                 .filter(item -> keyword.isEmpty() || item.getName().toLowerCase(Locale.ROOT).contains(keyword))
                 .filter(item -> category == null || "Tất cả danh mục".equals(category) || item.getCategory().equals(category))
                 .filter(this::matchesStatusFilter)
@@ -209,15 +209,10 @@ public class HomeController {
         renderCards(visible);
     }
 
-    private boolean isCurrentUserLeader(AuctionItem item) {
-        UserSession session = UserSession.getInstance();
-        String currentUserId = session.getUserId();
-        if (currentUserId != null && !currentUserId.isBlank() && item.getLeaderId() != null) {
-            return currentUserId.equals(item.getLeaderId());
-        }
-        String leaderName = item.getLeaderName();
-        if (leaderName == null || leaderName.isBlank()) return false;
-        return leaderName.equals(session.getFullName()) || leaderName.equals(session.getUsername());
+    private static boolean isWonProduct(AuctionItem item) {
+        AuctionStatus status = item.getStatus();
+        boolean ended = status == AuctionStatus.FINISHED || status.isSettled();
+        return ended && item.isCurrentUserLeader();
     }
 
     private boolean matchesStatusFilter(AuctionItem item) {
@@ -242,7 +237,7 @@ public class HomeController {
             emptyState.setManaged(true);
             if ("won".equals(currentSection)) {
                 emptyTitle.setText("Chưa có sản phẩm phù hợp");
-                emptySubtitle.setText("Các sản phẩm mà bạn đang là người dẫn đầu sẽ xuất hiện tại đây.");
+                emptySubtitle.setText("Các phiên đã kết thúc mà bạn là người dẫn đầu sẽ xuất hiện tại đây.");
             } else {
                 emptyTitle.setText("Không có phiên phù hợp");
                 emptySubtitle.setText("Thử đổi bộ lọc, danh mục hoặc từ khóa tìm kiếm.");
@@ -271,10 +266,15 @@ public class HomeController {
 
     private void startCountdown() {
         countdown = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
+            boolean statusChanged = false;
             for (AuctionItem item : items) {
                 item.tick();
             }
-            cards.forEach(AuctionCardController::refresh);
+            if (statusChanged && isFilterableSection()) {
+                applyFilters();
+            } else {
+                cards.forEach(AuctionCardController::refresh);
+            }
         }));
         countdown.setCycleCount(Timeline.INDEFINITE);
         countdown.play();

@@ -18,6 +18,18 @@ public final class AuctionMapper {
 
     public static final Duration PAYMENT_GRACE = Duration.ofMinutes(5);
 
+    public static void reconcileWithDb(AuctionItem item) {
+        if (item == null) return;
+        try {
+            Auction auction = new AuctionDaoImpl().findById(item.getId());
+            if (auction == null) return;
+            AuctionStatus resolved = resolveStatus(auction);
+            item.setStatus(resolved);
+            item.setRemainingSeconds(resolveRemainingSeconds(auction, resolved, LocalDateTime.now()));
+            syncExpiredStatusIfNeeded(auction, resolved);
+        } catch (DataAccessException ignored) {}
+    }
+
     private static final Color[] PALETTE = {
         Color.web("#245c78"), Color.web("#5a3a6e"), Color.web("#4a3a1e"),
         Color.web("#1e3a5f"), Color.web("#3a3a1e"), Color.web("#1a4a3a"),
