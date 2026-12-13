@@ -181,12 +181,12 @@ public class AuctionWebSocketServer extends WebSocketServer {
         String safeFullName = (fullName != null) ? fullName : username;
         String safeEmail = (email != null) ? email : username + "@auction.local";
 
-        User newUser = switch (normalizedRole) {
-            case "SELLER" -> new Seller(id, username, hashed, safeFullName, safeEmail);
-            case "ADMIN" -> new Admin(id, username, hashed, safeFullName, safeEmail);
-            default -> new Bidder(id, username, hashed, safeFullName, safeEmail);
+       User newUser = switch (normalizedRole) {
+            case "SELLER" -> new Seller(id, username, hashed, safeFullName, safeEmail, safeFullName + " Store");
+            case "ADMIN" -> new Admin(id, username, hashed, safeFullName, safeEmail, 1);
+            default -> new Bidder(id, username, hashed, safeFullName, safeEmail, 0.0, "");
         };
-
+        
         userDao.insert(newUser);
         authenticatedUsers.put(conn, newUser);
 
