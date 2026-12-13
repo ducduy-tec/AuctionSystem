@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS bids (
     FOREIGN KEY (bidder_id)  REFERENCES users (id)
 );
 
+CREATE TABLE IF NOT EXISTS automatic_bid_records (
+    bid_id INTEGER PRIMARY KEY REFERENCES bids (id)
+);
+
 CREATE TABLE IF NOT EXISTS auto_bids (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     auction_id    INTEGER NOT NULL,

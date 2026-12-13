@@ -82,9 +82,9 @@ public class AuctionWebSocketClient extends WebSocketClient {
                 JsonObject data = (msg.payload != null && msg.payload.isJsonObject())
                         ? msg.payload.getAsJsonObject()
                         : new JsonObject();
-                if (eventListener != null) {
-                    Platform.runLater(() -> eventListener.accept(msg.event, data));
-                }
+                Platform.runLater(() -> {
+                    if (eventListener != null) eventListener.accept(msg.event, data);
+                });
             }
         } catch (Exception e) {
             System.err.println("Error parsing message from server: " + e.getMessage());
@@ -169,6 +169,17 @@ public class AuctionWebSocketClient extends WebSocketClient {
         JsonObject payload = new JsonObject();
         payload.addProperty("auctionId", auctionId);
         return sendRequest(Action.UNSUBSCRIBE, payload);
+    }
+
+    public CompletableFuture<Message> setAutoBid(String auctionId, boolean enabled, long maxBid, long increment) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("auctionId", auctionId);
+        payload.addProperty("enabled", enabled);
+        if (enabled) {
+            payload.addProperty("maxBid", maxBid);
+            payload.addProperty("increment", increment);
+        }
+        return sendRequest(Action.SET_AUTO_BID, payload);
     }
 
     public CompletableFuture<Message> placeBid(String auctionId, long amount) {

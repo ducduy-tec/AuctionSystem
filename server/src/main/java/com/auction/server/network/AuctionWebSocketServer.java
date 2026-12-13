@@ -3,7 +3,12 @@ package com.auction.server.network;
 import com.auction.common.exception.AuctionClosedException;
 import com.auction.common.exception.DataAccessException;
 import com.auction.common.exception.InvalidBidException;
+import com.auction.common.dto.BidUpdateEvent;
 import com.auction.common.model.Auction;
+import com.auction.common.model.AutoBid;
+import com.auction.common.model.AuctionStatus;
+import com.auction.server.concurrency.AuctionLockManager;
+import com.auction.server.service.AutoBidService;
 import com.auction.common.model.BidTransaction;
 import com.auction.common.model.item.Art;
 import com.auction.common.model.item.Electronics;
@@ -54,6 +59,7 @@ public class AuctionWebSocketServer extends WebSocketServer {
 
     private final Gson gson = new Gson();
     private final AuctionService auctionService;
+    private final AutoBidService autoBidService = new AutoBidService();
     private final UserDao userDao;
     private final ItemDao itemDao;
     private final BidDao bidDao;
@@ -113,13 +119,13 @@ public class AuctionWebSocketServer extends WebSocketServer {
                 case REGISTER -> handleRegister(conn, req);
                 case LOGOUT -> handleLogout(conn, req);
                 case LIST_AUCTIONS -> handleListAuctions(conn, req);
-                case GET_AUCTION -> handleGetAuction(conn, req);
+                case GET_AUCTION -> withAuctionLock(req, () -> handleGetAuction(conn, req));
                 case SUBSCRIBE -> handleSubscribe(conn, req);
                 case UNSUBSCRIBE -> handleUnsubscribe(conn, req);
-                case PLACE_BID -> handlePlaceBid(conn, req);
+                case PLACE_BID, SET_AUTO_BID -> withAuctionLock(req, () -> handleBidRequest(conn, req));
                 case CREATE_ITEM -> handleCreateItem(conn, req);
                 case CREATE_AUCTION -> handleCreateAuction(conn, req);
-                case CANCEL_AUCTION -> handleCancelAuction(conn, req);
+                case CANCEL_AUCTION -> withAuctionLock(req, () -> handleCancelAuction(conn, req));
                 case GET_BID_HISTORY -> handleGetBidHistory(conn, req);
                 default -> sendError(conn, req.id, req.action, ErrorCode.BAD_REQUEST, "Action chưa được hỗ trợ");
             }
@@ -244,6 +250,8 @@ public class AuctionWebSocketServer extends WebSocketServer {
         JsonObject data = new JsonObject();
         data.add("auction", gson.toJsonTree(toAuctionDTO(auction)));
         data.add("recentBids", gson.toJsonTree(bidDTOs));
+        User user = authenticatedUsers.get(conn);
+        if (user != null) addAutoBidSettings(data, auctionId, user.getId());
         sendResponse(conn, req.id, req.action, data);
     }
 
@@ -267,33 +275,64 @@ public class AuctionWebSocketServer extends WebSocketServer {
         sendResponse(conn, req.id, req.action, new JsonObject());
     }
 
-    private void handlePlaceBid(WebSocket conn, Message req) throws DataAccessException {
-        User currentUser = requireAuth(conn, req);
-        if (currentUser == null) return;
+    private void withAuctionLock(Message req, Runnable action) {
+        var lock = AuctionLockManager.lockFor(getString(asObject(req.payload), "auctionId"));
+        lock.lock();
+        try {
+            action.run();
+        } finally {
+            lock.unlock();
+        }
+    }
 
+    private void addAutoBidSettings(JsonObject data, String auctionId, String bidderId) {
+        AutoBid rule = autoBidService.getAutoBid(auctionId, bidderId);
+        if (rule == null) return;
+        JsonObject settings = new JsonObject();
+        settings.addProperty("maxBid", (long) rule.getMaxBid());
+        settings.addProperty("increment", (long) rule.getIncrement());
+        data.add("autoBid", settings);
+    }
+
+    private void handleBidRequest(WebSocket conn, Message req) {
+        User user = requireAuth(conn, req);
+        if (user == null) return;
         JsonObject payload = asObject(req.payload);
         String auctionId = getString(payload, "auctionId");
-        long amount = getLong(payload, "amount", 0L);
+        JsonObject response = new JsonObject();
+        BidUpdateEvent update;
+        if (req.action == Action.PLACE_BID) {
+            update = autoBidService.placeBidAndResolve(auctionId, user.getId(), getLong(payload, "amount", 0));
+        } else {
+            if (payload.has("enabled") && !payload.get("enabled").getAsBoolean()) {
+                autoBidService.disableAutoBid(auctionId, user.getId());
+                sendResponse(conn, req.id, req.action, response);
+                return;
+            }
+            update = autoBidService.enableAutoBid(auctionId, user.getId(),
+                    getLong(payload, "maxBid", 0), getLong(payload, "increment", 0));
+            addAutoBidSettings(response, auctionId, user.getId());
+        }
 
-        BidTransaction bid = auctionService.placeBid(auctionId, currentUser.getId(), amount);
-        Auction updatedAuction = auctionService.getAuctionById(auctionId);
+        AuctionDTO auction = toAuctionDTO(auctionService.getAuctionById(auctionId));
+        List<BidDTO> bids = new ArrayList<>();
+        for (BidTransaction bid : update.getNewBids()) {
+            bids.add(toBidDTO(bid));
+        }
+        if (req.action == Action.PLACE_BID) response.add("bid", gson.toJsonTree(bids.getFirst()));
+        response.add("auction", gson.toJsonTree(auction));
+        sendResponse(conn, req.id, req.action, response);
 
-        AuctionDTO auctionDTO = toAuctionDTO(updatedAuction);
-        BidDTO bidDTO = toBidDTO(bid);
-
-        JsonObject resData = new JsonObject();
-        resData.add("bid", gson.toJsonTree(bidDTO));
-        resData.add("auction", gson.toJsonTree(auctionDTO));
-        sendResponse(conn, req.id, req.action, resData);
-
-        JsonObject eventData = new JsonObject();
-        eventData.addProperty("auctionId", auctionId);
-        eventData.add("bid", gson.toJsonTree(bidDTO));
-        eventData.addProperty("newPrice", (long) updatedAuction.getCurrentPrice());
-        eventData.addProperty("leaderId", updatedAuction.getCurrentWinnerId());
-        eventData.addProperty("leaderName", currentUser.getUsername());
-        eventData.addProperty("endTime", toEpochMillis(updatedAuction.getEndTime()));
-        broadcastToRoom(auctionId, EventType.BID_PLACED, eventData);
+        for (BidDTO bid : bids) {
+            JsonObject data = new JsonObject();
+            data.addProperty("auctionId", auctionId);
+            data.add("bid", gson.toJsonTree(bid));
+            data.addProperty("newPrice", bid.amount);
+            data.addProperty("leaderId", bid.bidderId);
+            data.addProperty("leaderName", bid.bidderName);
+            data.addProperty("endTime", auction.endTime);
+            broadcastToRoom(auctionId, EventType.BID_PLACED, data);
+        }
     }
 
     private void handleCreateItem(WebSocket conn, Message req) throws DataAccessException {
@@ -408,27 +447,39 @@ public class AuctionWebSocketServer extends WebSocketServer {
             List<Auction> running = auctionService.getRunningAuctions();
             LocalDateTime now = LocalDateTime.now();
             for (Auction a : running) {
-                if (a.getEndTime() != null && now.isAfter(a.getEndTime())) {
-                    auctionService.endAuction(a.getId());
-                    Auction ended = auctionService.getAuctionById(a.getId());
-
-                    String winnerName = null;
-                    if (ended.getCurrentWinnerId() != null) {
-                        User winner = userDao.findById(ended.getCurrentWinnerId());
-                        if (winner != null) winnerName = winner.getUsername();
+                if (a.getEndTime() == null || now.isBefore(a.getEndTime())) continue;
+                var lock = AuctionLockManager.lockFor(a.getId());
+                lock.lock();
+                try {
+                    Auction fresh = auctionService.getAuctionById(a.getId());
+                    if (fresh.getStatus() == AuctionStatus.RUNNING && !now.isBefore(fresh.getEndTime())) {
+                        endAndBroadcastAuction(fresh.getId());
                     }
-
-                    JsonObject eventData = new JsonObject();
-                    eventData.addProperty("auctionId", ended.getId());
-                    eventData.addProperty("winnerId", ended.getCurrentWinnerId());
-                    eventData.addProperty("winnerName", winnerName);
-                    eventData.addProperty("finalPrice", (long) ended.getCurrentPrice());
-                    broadcastToRoom(ended.getId(), EventType.AUCTION_ENDED, eventData);
+                } finally {
+                    lock.unlock();
                 }
             }
         } catch (Exception e) {
             System.err.println("Error checking expired auctions: " + e.getMessage());
         }
+    }
+
+    private void endAndBroadcastAuction(String auctionId) {
+        auctionService.endAuction(auctionId);
+        Auction ended = auctionService.getAuctionById(auctionId);
+
+        String winnerName = null;
+        if (ended.getCurrentWinnerId() != null) {
+            User winner = userDao.findById(ended.getCurrentWinnerId());
+            if (winner != null) winnerName = winner.getUsername();
+        }
+
+        JsonObject eventData = new JsonObject();
+        eventData.addProperty("auctionId", ended.getId());
+        eventData.addProperty("winnerId", ended.getCurrentWinnerId());
+        eventData.addProperty("winnerName", winnerName);
+        eventData.addProperty("finalPrice", (long) ended.getCurrentPrice());
+        broadcastToRoom(ended.getId(), EventType.AUCTION_ENDED, eventData);
     }
 
     private void broadcastToRoom(String auctionId, EventType eventType, JsonObject data) {
@@ -505,6 +556,7 @@ public class AuctionWebSocketServer extends WebSocketServer {
             dto.item = toItemDTO(item);
         }
         dto.status = a.getStatus().name();
+        dto.stepPrice = (long) a.getStepPrice();
         dto.currentPrice = (long) a.getCurrentPrice();
         dto.leaderId = a.getCurrentWinnerId();
         if (a.getCurrentWinnerId() != null) {
@@ -528,7 +580,7 @@ public class AuctionWebSocketServer extends WebSocketServer {
         dto.bidderName = (bidder != null) ? bidder.getUsername() : "Unknown";
         dto.amount = (long) b.getBidAmount();
         dto.timestamp = toEpochMillis(b.getBidTime());
-        dto.auto = false;
+        dto.auto = b.isAutomatic();
         return dto;
     }
 

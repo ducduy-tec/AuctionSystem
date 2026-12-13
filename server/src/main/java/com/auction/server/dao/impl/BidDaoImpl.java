@@ -13,10 +13,13 @@ public class BidDaoImpl implements BidDao {
 
     private static final String INSERT_SQL =
             "INSERT INTO bids (auction_id, bidder_id, amount, bid_time) VALUES (?, ?, ?, ?)";
+    private static final String SELECT_BIDS =
+            "SELECT bids.*, automatic_bid_records.bid_id IS NOT NULL AS automatic FROM bids " +
+            "LEFT JOIN automatic_bid_records ON automatic_bid_records.bid_id = bids.id ";
     private static final String SELECT_BY_AUCTION_SQL =
-            "SELECT * FROM bids WHERE auction_id = ? ORDER BY bid_time ASC, id ASC";
+            SELECT_BIDS + "WHERE auction_id = ? ORDER BY bid_time ASC, id ASC";
     private static final String SELECT_BY_BIDDER_SQL =
-            "SELECT * FROM bids WHERE bidder_id = ? ORDER BY bid_time ASC, id ASC";
+            SELECT_BIDS + "WHERE bidder_id = ? ORDER BY bid_time ASC, id ASC";
 
     @Override
     public void insert(BidTransaction bid) throws DataAccessException {
@@ -41,6 +44,12 @@ public class BidDaoImpl implements BidDao {
                  ResultSet keys = st.executeQuery("SELECT last_insert_rowid()")) {
                 if (keys.next()) {
                     bid.setId(String.valueOf(keys.getLong(1)));
+                }
+            }
+            if (bid.isAutomatic()) {
+                try (PreparedStatement mark = conn.prepareStatement("INSERT INTO automatic_bid_records (bid_id) VALUES (?)")) {
+                    mark.setString(1, bid.getId());
+                    mark.executeUpdate();
                 }
             }
         } catch (SQLException e) {
@@ -99,6 +108,7 @@ public class BidDaoImpl implements BidDao {
         String bidderId  = String.valueOf(rs.getLong("bidder_id"));
         double amount    = rs.getDouble("amount");
         BidTransaction bid = new BidTransaction(id, auctionId, bidderId, amount);
+        bid.setAutomatic(rs.getBoolean("automatic"));
         bid.setBidTime(java.time.LocalDateTime.parse(rs.getString("bid_time")));
         return bid;
     }

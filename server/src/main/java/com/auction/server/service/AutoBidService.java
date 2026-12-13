@@ -1,5 +1,6 @@
 package com.auction.server.service;
 
+import com.auction.common.exception.AuctionClosedException;
 import com.auction.common.exception.DataAccessException;
 import com.auction.common.exception.InvalidBidException;
 import com.auction.common.dto.BidUpdateEvent;
@@ -259,6 +260,7 @@ public class AutoBidService {
 
             BidTransaction automaticBid = new BidTransaction(
                     null, auction.getId(), responder.getBidderId(), amount);
+            automaticBid.setAutomatic(true);
             bidDao.insert(connection, automaticBid);
             generatedBids.add(automaticBid);
             auction.setCurrentPrice(amount);
@@ -282,7 +284,7 @@ public class AutoBidService {
         if (auction.getStatus() != AuctionStatus.RUNNING
                 || auction.getEndTime() == null
                 || !LocalDateTime.now().isBefore(auction.getEndTime())) {
-            throw new IllegalStateException("Chỉ có thể đặt giá khi phiên đang diễn ra.");
+            throw new AuctionClosedException("Chỉ có thể đặt giá khi phiên đang diễn ra.");
         }
         return auction;
     }

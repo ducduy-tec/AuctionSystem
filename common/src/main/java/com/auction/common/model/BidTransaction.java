@@ -7,6 +7,7 @@ public class BidTransaction extends Entity {
     private String bidderId;
     private double bidAmount;
     private LocalDateTime bidTime;
+    private boolean automatic;
 
     public BidTransaction() {
         super();
@@ -20,6 +21,9 @@ public class BidTransaction extends Entity {
         this.bidAmount = bidAmount;
         this.bidTime = LocalDateTime.now();
     }
+
+    public boolean isAutomatic() { return automatic; }
+    public void setAutomatic(boolean automatic) { this.automatic = automatic; }
 
     public String getAuctionId() { return auctionId; }
     public void setAuctionId(String auctionId) { this.auctionId = auctionId; }
