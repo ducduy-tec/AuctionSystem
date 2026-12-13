@@ -3,7 +3,7 @@ package com.auction.common.protocol;
 import com.google.gson.JsonElement;
 
 public class Message {
-    public String type;        // "REQUEST" | "RESPONSE" | "EVENT"
+    public String type;
     public String id;
     public Action action;
     public EventType event;
