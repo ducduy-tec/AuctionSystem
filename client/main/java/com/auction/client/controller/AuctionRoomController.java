@@ -1,26 +1,18 @@
 package com.auction.client.controller;
 
-import java.io.IOException;
-import java.text.NumberFormat;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
+import com.auction.client.network.AuctionWebSocketClient;
 import com.auction.client.util.AuctionMapper;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
-import com.auction.common.exception.DataAccessException;
-import com.auction.common.model.Auction;
-import com.auction.common.model.BidTransaction;
-import com.auction.common.model.user.User;
-import com.auction.server.dao.impl.AuctionDaoImpl;
-import com.auction.server.dao.impl.BidDaoImpl;
-import com.auction.server.dao.impl.UserDaoImpl;
+import com.auction.common.protocol.EventType;
+import com.auction.common.protocol.dto.AuctionDTO;
+import com.auction.common.protocol.dto.BidDTO;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
@@ -32,6 +24,14 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
 import javafx.util.Duration;
+
+import java.io.IOException;
+import java.text.NumberFormat;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 public class AuctionRoomController {
 
@@ -56,19 +56,14 @@ public class AuctionRoomController {
     @FXML private Button payButton;
 
     private final XYChart.Series<String, Number> priceSeries = new XYChart.Series<>();
-    private final Map<String, String> userNameCache = new HashMap<>();
-    private final AuctionDaoImpl auctionDao = new AuctionDaoImpl();
-    private final BidDaoImpl bidDao = new BidDaoImpl();
-    private final UserDaoImpl userDao = new UserDaoImpl();
+    private final Gson gson = new Gson();
 
     private AuctionItem currentItem;
-    private Auction currentAuction;
+    private AuctionDTO currentAuctionDto;
     private AuctionStatus roomStatus = AuctionStatus.OPEN;
     private LocalDateTime targetTime;
     private long currentPrice = 0;
-    private int loadedBidCount = 0;
     private Timeline clockTimeline;
-    private Timeline syncTimeline;
 
     @FXML
     private void initialize() {
@@ -81,75 +76,137 @@ public class AuctionRoomController {
         hideMessage();
         bidField.textProperty().addListener((obs, oldVal, newVal) -> hideMessage());
         clockLabel.sceneProperty().addListener((obs, oldScene, newScene) -> {
-            if (newScene == null) stopTimelines();
+            if (newScene == null) {
+                cleanupRoom();
+            }
         });
     }
 
     public void open(AuctionItem item) {
-        stopTimelines();
+        cleanupRoom();
         this.currentItem = item;
-        this.loadedBidCount = 0;
         roomNameLabel.setText(item.getName());
 
         historyListView.getItems().clear();
         priceSeries.getData().clear();
 
-        loadAuctionState(item);
-        loadBidHistory(item.getId());
+        applyFallbackItem(item);
         applyRoomState();
+        connectAndLoadFromServer(item.getId());
     }
 
-    private void loadAuctionState(AuctionItem fallbackItem) {
-        currentAuction = null;
-        try {
-            currentAuction = auctionDao.findById(fallbackItem.getId());
-        } catch (DataAccessException e) {
-            showMessage("Không thể tải thông tin phiên từ DB: " + e.getMessage());
-        }
-
-        if (currentAuction != null) {
-            currentPrice = Math.max(0L, (long) currentAuction.getCurrentPrice());
-            roomStatus = AuctionMapper.resolveStatus(currentAuction);
-            targetTime = resolveTargetTime(currentAuction, roomStatus);
-
-            String leader = resolveUserName(currentAuction.getCurrentWinnerId());
-            if (leader == null || leader.isBlank()) {
-                leader = fallbackItem.getLeaderName();
-            }
-            fallbackItem.setStatus(roomStatus);
-            if (currentAuction.getCurrentWinnerId() != null) {
-                fallbackItem.setLeaderId(currentAuction.getCurrentWinnerId());
-            }
-            if (leader != null) {
-                fallbackItem.setLeaderName(leader);
-            }
-            AuctionMapper.syncExpiredStatusIfNeeded(currentAuction, roomStatus);
-            leaderNameLabel.setText(leader != null && !leader.isBlank() ? leader : "Chưa có");
-        } else {
-            currentPrice = Math.max(0L, (long) fallbackItem.getCurrentHighestBid());
-            roomStatus = fallbackItem.getStatus();
-            long seconds = Math.max(fallbackItem.getRemainingSeconds(), 0);
-            targetTime = LocalDateTime.now().plusSeconds(Math.max(seconds, 1));
-            String leader = fallbackItem.getLeaderName();
-            leaderNameLabel.setText(leader != null && !leader.isBlank() ? leader : "Chưa có");
-        }
-
+    private void applyFallbackItem(AuctionItem item) {
+        currentPrice = Math.max(0L, (long) item.getCurrentHighestBid());
+        roomStatus = item.getStatus();
+        long seconds = Math.max(item.getRemainingSeconds(), 0);
+        targetTime = LocalDateTime.now().plusSeconds(Math.max(seconds, 1));
+        String leader = item.getLeaderName();
+        leaderNameLabel.setText(leader != null && !leader.isBlank() ? leader : "Chưa có");
         statusLabel.setText(roomStatus.getLabel());
         leaderPriceLabel.setText(MONEY.format(currentPrice) + " ₫");
     }
 
-    private void loadBidHistory(String auctionId) {
-        try {
-            List<BidTransaction> bids = bidDao.findByAuctionId(auctionId);
-            for (BidTransaction bid : bids) {
-                appendBidToView(
-                        resolveUserName(bid.getBidderId()),
-                        (long) bid.getBidAmount(),
-                        bid.getBidTime());
+    private void connectAndLoadFromServer(String auctionId) {
+        AuctionWebSocketClient client = AuctionWebSocketClient.getInstance();
+        client.setEventListener(this::handleServerEvent);
+
+        client.subscribe(auctionId);
+        client.getAuction(auctionId)
+                .thenAccept(res -> Platform.runLater(() -> {
+                    if (Boolean.TRUE.equals(res.ok) && res.payload != null) {
+                        JsonObject data = res.payload.getAsJsonObject();
+                        if (data.has("auction") && !data.get("auction").isJsonNull()) {
+                            currentAuctionDto = gson.fromJson(data.get("auction"), AuctionDTO.class);
+                            AuctionItem mapped = AuctionMapper.fromDTO(currentAuctionDto);
+                            currentPrice = currentAuctionDto.currentPrice;
+                            roomStatus = mapped.getStatus();
+                            targetTime = resolveTargetTimeFromDto(currentAuctionDto, roomStatus);
+
+                            if (currentItem != null) {
+                                currentItem.setStatus(roomStatus);
+                                currentItem.setLeaderId(currentAuctionDto.leaderId);
+                                if (currentAuctionDto.leaderName != null) {
+                                    currentItem.setLeaderName(currentAuctionDto.leaderName);
+                                }
+                            }
+
+                            String leader = currentAuctionDto.leaderName;
+                            leaderNameLabel.setText(leader != null && !leader.isBlank() ? leader : "Chưa có");
+                            statusLabel.setText(roomStatus.getLabel());
+                            leaderPriceLabel.setText(MONEY.format(currentPrice) + " ₫");
+                        }
+
+                        historyListView.getItems().clear();
+                        priceSeries.getData().clear();
+                        JsonArray bids = data.getAsJsonArray("recentBids");
+                        if (bids != null) {
+                            for (JsonElement el : bids) {
+                                BidDTO b = gson.fromJson(el, BidDTO.class);
+                                appendBidToView(b.bidderName, b.amount, toLocalDateTime(b.timestamp));
+                            }
+                        }
+
+                        stopTimelines();
+                        applyRoomState();
+                    } else if (res.error != null) {
+                        showMessage(res.error.message);
+                    }
+                }))
+                .exceptionally(ex -> {
+                    Platform.runLater(() -> showMessage("Không thể tải phiên từ server: " + ex.getMessage()));
+                    return null;
+                });
+    }
+
+    private void handleServerEvent(EventType event, JsonObject data) {
+        if (currentItem == null) return;
+        String eventAuctionId = data.has("auctionId") && !data.get("auctionId").isJsonNull()
+                ? data.get("auctionId").getAsString() : null;
+        if (eventAuctionId != null && !eventAuctionId.equals(currentItem.getId())) {
+            return;
+        }
+
+        if (event == EventType.BID_PLACED) {
+            long newPrice = data.has("newPrice") ? data.get("newPrice").getAsLong() : currentPrice;
+            String leaderId = data.has("leaderId") && !data.get("leaderId").isJsonNull()
+                    ? data.get("leaderId").getAsString() : null;
+            String leaderName = data.has("leaderName") && !data.get("leaderName").isJsonNull()
+                    ? data.get("leaderName").getAsString() : "Người chơi";
+
+            LocalDateTime bidTime = LocalDateTime.now();
+            if (data.has("bid") && data.get("bid").isJsonObject()) {
+                BidDTO bidDto = gson.fromJson(data.get("bid"), BidDTO.class);
+                if (bidDto.timestamp > 0) {
+                    bidTime = toLocalDateTime(bidDto.timestamp);
+                }
             }
-            loadedBidCount = bids.size();
-        } catch (DataAccessException e) {
-            System.err.println("[AuctionRoomController] Lỗi tải lịch sử bid: " + e.getMessage());
+
+            currentPrice = newPrice;
+            leaderNameLabel.setText(leaderName);
+            leaderPriceLabel.setText(MONEY.format(newPrice) + " ₫");
+            if (currentItem != null) {
+                currentItem.setLeaderId(leaderId);
+                currentItem.setLeaderName(leaderName);
+            }
+            if (currentAuctionDto != null) {
+                currentAuctionDto.currentPrice = newPrice;
+                currentAuctionDto.leaderId = leaderId;
+                currentAuctionDto.leaderName = leaderName;
+            }
+            appendBidToView(leaderName, newPrice, bidTime);
+            updatePayButtonVisibility();
+        } else if (event == EventType.AUCTION_ENDED) {
+            endAuction();
+        } else if (event == EventType.AUCTION_STATUS_CHANGED) {
+            String statusStr = data.has("status") ? data.get("status").getAsString() : "";
+            if ("CANCELED".equalsIgnoreCase(statusStr) || "CANCELLED".equalsIgnoreCase(statusStr)) {
+                roomStatus = AuctionStatus.CANCELLED;
+                clockLabel.setText("00:00:00");
+                statusLabel.setText(AuctionStatus.CANCELLED.getLabel());
+                setBidControlsDisabled(true);
+                stopTimelines();
+                showMessage("Phiên đấu giá đã bị hủy.");
+            }
         }
     }
 
@@ -159,7 +216,6 @@ public class AuctionRoomController {
 
         if (roomStatus == AuctionStatus.RUNNING) {
             startClock();
-            startDbSync();
             if (isSeller) {
                 setBidControlsDisabled(true);
                 showMessage("Người bán (Seller) không thể đặt giá.");
@@ -172,7 +228,6 @@ public class AuctionRoomController {
 
         if (roomStatus == AuctionStatus.OPEN) {
             startClock();
-            startDbSync();
             setBidControlsDisabled(true);
             showMessage(isSeller
                     ? "Người bán (Seller) không thể đặt giá."
@@ -183,7 +238,6 @@ public class AuctionRoomController {
         if (roomStatus == AuctionStatus.FINISHED) {
             setBidControlsDisabled(true);
             startClock();
-            startDbSync();
             showMessage(isRoomLeader()
                     ? "Phiên kết thúc! Hãy nhấn Thanh toán trong vòng 5 phút."
                     : "Phiên đã kết thúc. Đang chờ người dẫn đầu thanh toán.");
@@ -250,14 +304,8 @@ public class AuctionRoomController {
     private void transitionToRunning() {
         roomStatus = AuctionStatus.RUNNING;
         statusLabel.setText(AuctionStatus.RUNNING.getLabel());
-        if (currentAuction != null) {
-            targetTime = currentAuction.getEndTime();
-            if (currentAuction.getStatus() == com.auction.common.model.AuctionStatus.OPEN) {
-                currentAuction.setStatus(com.auction.common.model.AuctionStatus.RUNNING);
-                try {
-                    auctionDao.update(currentAuction);
-                } catch (DataAccessException ignored) {}
-            }
+        if (currentAuctionDto != null && currentAuctionDto.endTime > 0) {
+            targetTime = toLocalDateTime(currentAuctionDto.endTime);
         }
         if (targetTime == null || !LocalDateTime.now().isBefore(targetTime)) {
             endAuction();
@@ -268,72 +316,6 @@ public class AuctionRoomController {
             hideMessage();
         }
         updateClockText();
-    }
-
-    private void startDbSync() {
-        if (currentAuction == null) return;
-        syncTimeline = new Timeline(new KeyFrame(Duration.seconds(2), e -> syncFromDb()));
-        syncTimeline.setCycleCount(Timeline.INDEFINITE);
-        syncTimeline.play();
-    }
-
-    private void syncFromDb() {
-        if (currentAuction == null) return;
-        try {
-            Auction fresh = auctionDao.findById(currentAuction.getId());
-            if (fresh == null) return;
-            currentAuction = fresh;
-
-            AuctionStatus freshStatus = AuctionMapper.resolveStatus(fresh);
-            if (freshStatus != roomStatus) {
-                roomStatus = freshStatus;
-                targetTime = resolveTargetTime(fresh, freshStatus);
-                statusLabel.setText(roomStatus.getLabel());
-                if (currentItem != null) currentItem.setStatus(roomStatus);
-                updatePayButtonVisibility();
-                if (roomStatus == AuctionStatus.FINISHED) {
-                    setBidControlsDisabled(true);
-                    showMessage(isRoomLeader()
-                            ? "Phiên kết thúc! Hãy nhấn Thanh toán trong vòng 5 phút."
-                            : "Phiên đã kết thúc. Đang chờ người dẫn đầu thanh toán.");
-                } else if (roomStatus != AuctionStatus.OPEN && roomStatus != AuctionStatus.RUNNING) {
-                    stopTimelines();
-                    clockLabel.setText("00:00:00");
-                    setBidControlsDisabled(true);
-                    showMessage(roomStatus == AuctionStatus.PAID
-                            ? "Phiên đã thanh toán thành công."
-                            : "Phiên không còn nhận giá.");
-                } else if (roomStatus == AuctionStatus.RUNNING && !UserSession.getInstance().isSeller()) {
-                    setBidControlsDisabled(false);
-                    hideMessage();
-                }
-            }
-
-            List<BidTransaction> bids = bidDao.findByAuctionId(fresh.getId());
-            if (bids.size() > loadedBidCount) {
-                for (int i = loadedBidCount; i < bids.size(); i++) {
-                    BidTransaction bid = bids.get(i);
-                    appendBidToView(
-                            resolveUserName(bid.getBidderId()),
-                            (long) bid.getBidAmount(),
-                            bid.getBidTime());
-                }
-                loadedBidCount = bids.size();
-            }
-
-            currentPrice = Math.max(0L, (long) fresh.getCurrentPrice());
-            leaderPriceLabel.setText(MONEY.format(currentPrice) + " ₫");
-            String leader = resolveUserName(fresh.getCurrentWinnerId());
-            if (leader != null && !leader.isBlank()) {
-                leaderNameLabel.setText(leader);
-                if (currentItem != null) {
-                    currentItem.setLeaderId(fresh.getCurrentWinnerId());
-                    currentItem.setLeaderName(leader);
-                    updatePayButtonVisibility();
-                }
-            }
-        } catch (DataAccessException ignored) {
-        }
     }
 
     private void setBidControlsDisabled(boolean disabled) {
@@ -382,82 +364,52 @@ public class AuctionRoomController {
             showMessage("Giá phải cao hơn giá hiện tại (" + MONEY.format(currentPrice) + " ₫).");
             return;
         }
-        if (currentAuction != null && currentAuction.getStepPrice() > 0
-                && amount < currentPrice + (long) currentAuction.getStepPrice()) {
-            showMessage("Mức đặt tối thiểu là "
-                    + MONEY.format(currentPrice + (long) currentAuction.getStepPrice()) + " ₫.");
-            return;
-        }
 
-        String bidderId = UserSession.getInstance().getUserId();
-        String bidderName = UserSession.getInstance().getFullName();
-        if (bidderName == null || bidderName.isBlank()) bidderName = "Tôi";
+        if (currentItem == null) return;
 
-        if (currentAuction != null) {
-            if (bidderId == null || bidderId.isBlank()) {
-                showMessage("Không xác định được tài khoản. Vui lòng đăng nhập lại.");
-                return;
-            }
-            try {
-                BidTransaction bid = new BidTransaction(null, currentAuction.getId(), bidderId, amount);
-                bidDao.insert(bid);
-
-                currentAuction.setCurrentPrice(amount);
-                currentAuction.setCurrentWinnerId(bidderId);
-                currentAuction.setStatus(com.auction.common.model.AuctionStatus.RUNNING);
-                auctionDao.update(currentAuction);
-
-                userNameCache.put(bidderId, bidderName);
-                if (currentItem != null) {
-                    currentItem.setLeaderId(bidderId);
-                    currentItem.setLeaderName(bidderName);
-                }
-                loadedBidCount++;
-                hideMessage();
-                onNewBid(bidderName, amount, bid.getBidTime());
-                bidField.clear();
-            } catch (DataAccessException e) {
-                showMessage("Lỗi lưu lượt đặt giá: " + e.getMessage());
-            }
-            return;
-        }
-
-        hideMessage();
-        onNewBid(bidderName, amount, LocalDateTime.now());
-        bidField.clear();
+        placeBidButton.setDisable(true);
+        AuctionWebSocketClient.getInstance().placeBid(currentItem.getId(), amount)
+                .thenAccept(res -> Platform.runLater(() -> {
+                    placeBidButton.setDisable(false);
+                    if (Boolean.TRUE.equals(res.ok)) {
+                        hideMessage();
+                        bidField.clear();
+                    } else {
+                        String err = (res.error != null && res.error.message != null)
+                                ? res.error.message
+                                : "Đặt giá thất bại.";
+                        showMessage(err);
+                    }
+                }))
+                .exceptionally(ex -> {
+                    Platform.runLater(() -> {
+                        placeBidButton.setDisable(false);
+                        showMessage("Lỗi kết nối server: " + ex.getMessage());
+                    });
+                    return null;
+                });
     }
 
-    private String resolveUserName(String userId) {
-        if (userId == null || userId.isBlank()) return null;
-        if (userNameCache.containsKey(userId)) return userNameCache.get(userId);
-        try {
-            User user = userDao.findById(userId);
-            if (user != null) {
-                String name = (user.getFullName() != null && !user.getFullName().isBlank())
-                        ? user.getFullName()
-                        : user.getUsername();
-                userNameCache.put(userId, name);
-                return name;
-            }
-        } catch (DataAccessException ignored) {}
+    private static LocalDateTime resolveTargetTimeFromDto(AuctionDTO dto, AuctionStatus status) {
+        if (status == AuctionStatus.OPEN) return toLocalDateTime(dto.startTime);
+        if (status == AuctionStatus.RUNNING) return toLocalDateTime(dto.endTime);
+        if (status == AuctionStatus.FINISHED && dto.endTime > 0) {
+            return toLocalDateTime(dto.endTime).plus(AuctionMapper.PAYMENT_GRACE);
+        }
         return null;
     }
 
-    private static LocalDateTime resolveTargetTime(Auction auction, AuctionStatus status) {
-        if (status == AuctionStatus.OPEN) return auction.getStartTime();
-        if (status == AuctionStatus.RUNNING) return auction.getEndTime();
-        if (status == AuctionStatus.FINISHED && auction.getEndTime() != null) {
-            return auction.getEndTime().plus(AuctionMapper.PAYMENT_GRACE);
-        }
-        return null;
+    private static LocalDateTime toLocalDateTime(long millis) {
+        if (millis <= 0) return LocalDateTime.now();
+        return Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime();
     }
 
     private boolean isRoomLeader() {
         UserSession session = UserSession.getInstance();
         if (session.isSeller() || session.isAdmin()) return false;
-        if (currentAuction != null && currentAuction.getCurrentWinnerId() != null
+        if (currentAuctionDto != null && currentAuctionDto.leaderId != null
                 && session.getUserId() != null && !session.getUserId().isBlank()) {
-            return session.getUserId().equals(currentAuction.getCurrentWinnerId());
+            return session.getUserId().equals(currentAuctionDto.leaderId);
         }
         return currentItem != null && currentItem.isCurrentUserLeader();
     }
@@ -471,14 +423,10 @@ public class AuctionRoomController {
     @FXML
     private void onPay() {
         if (roomStatus != AuctionStatus.FINISHED || !isRoomLeader()) return;
-        String auctionId = currentAuction != null ? currentAuction.getId()
-                : (currentItem != null ? currentItem.getId() : null);
+        String auctionId = currentItem != null ? currentItem.getId() : null;
         if (!AuctionMapper.updateStatusInDb(auctionId, AuctionStatus.PAID)) {
             showMessage("Không thể cập nhật thanh toán.");
             return;
-        }
-        if (currentAuction != null) {
-            currentAuction.setStatus(com.auction.common.model.AuctionStatus.PAID);
         }
         if (currentItem != null) {
             currentItem.setStatus(AuctionStatus.PAID);
@@ -506,7 +454,7 @@ public class AuctionRoomController {
 
     @FXML
     private void onExit() throws IOException {
-        stopTimelines();
+        cleanupRoom();
         SceneNavigator.goHome(exitButton);
     }
 
@@ -521,11 +469,8 @@ public class AuctionRoomController {
         if (currentItem != null) {
             currentItem.setStatus(AuctionStatus.FINISHED);
         }
-        if (currentAuction != null) {
-            AuctionMapper.syncExpiredStatusIfNeeded(currentAuction, AuctionStatus.FINISHED);
-            targetTime = currentAuction.getEndTime() != null
-                    ? currentAuction.getEndTime().plus(AuctionMapper.PAYMENT_GRACE)
-                    : LocalDateTime.now().plus(AuctionMapper.PAYMENT_GRACE);
+        if (currentAuctionDto != null && currentAuctionDto.endTime > 0) {
+            targetTime = toLocalDateTime(currentAuctionDto.endTime).plus(AuctionMapper.PAYMENT_GRACE);
         } else {
             targetTime = LocalDateTime.now().plus(AuctionMapper.PAYMENT_GRACE);
         }
@@ -545,21 +490,24 @@ public class AuctionRoomController {
         if (currentItem != null) {
             currentItem.setStatus(AuctionStatus.CANCELLED);
         }
-        if (currentAuction != null) {
-            AuctionMapper.syncExpiredStatusIfNeeded(currentAuction, AuctionStatus.CANCELLED);
-        } else if (currentItem != null) {
-            AuctionMapper.updateStatusInDb(currentItem.getId(), AuctionStatus.CANCELLED);
-        }
         updatePayButtonVisibility();
         showMessage("Quá 5 phút chưa thanh toán — phiên đã bị hủy.");
     }
 
     public void close() {
+        cleanupRoom();
+    }
+
+    private void cleanupRoom() {
         stopTimelines();
+        AuctionWebSocketClient client = AuctionWebSocketClient.getInstance();
+        client.setEventListener(null);
+        if (currentItem != null) {
+            client.unsubscribe(currentItem.getId());
+        }
     }
 
     private void stopTimelines() {
         if (clockTimeline != null) clockTimeline.stop();
-        if (syncTimeline != null)  syncTimeline.stop();
     }
 }
