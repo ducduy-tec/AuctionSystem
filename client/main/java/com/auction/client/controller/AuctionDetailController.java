@@ -3,6 +3,10 @@ package com.auction.client.controller;
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.util.AuctionMapper;
+import com.auction.client.network.AuctionWebSocketClient;
+import com.auction.common.protocol.dto.AuctionDTO;
+import com.google.gson.Gson;
+import javafx.application.Platform;
 import com.auction.client.util.SceneNavigator;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -92,7 +96,7 @@ public class AuctionDetailController {
             AuctionStatus before = item.getStatus();
             item.tick();
             if (item.getStatus() != before) {
-                AuctionMapper.reconcileWithDb(item);
+                refreshFromServer(item);
             }
             refreshDynamicState();
             if (item.getStatus() == AuctionStatus.PAID || item.getStatus() == AuctionStatus.CANCELLED) {
@@ -101,6 +105,15 @@ public class AuctionDetailController {
         }));
         countdown.setCycleCount(Timeline.INDEFINITE);
         countdown.play();
+    }
+
+    private void refreshFromServer(AuctionItem previous) {
+        AuctionWebSocketClient.getInstance().getAuction(previous.getId()).thenAccept(reply -> Platform.runLater(() -> {
+            if (item != previous || item.getStatus() == AuctionStatus.PAID || payButton.getScene() == null
+                    || !Boolean.TRUE.equals(reply.ok)) return;
+            AuctionDTO dto = new Gson().fromJson(reply.payload.getAsJsonObject().get("auction"), AuctionDTO.class);
+            show(AuctionMapper.fromDTO(dto));
+        }));
     }
 
     private void stopCountdown() {
@@ -112,11 +125,10 @@ public class AuctionDetailController {
 
     @FXML
     private void handlePay() {
-        if (AuctionMapper.completePayment(item)) {
+        PaymentAction.submit(payButton, item, () -> {
             stopCountdown();
             refreshDynamicState();
-            SceneNavigator.showInfo("Thanh toán", "Thanh toán thành công!");
-        }
+        });
     }
 
     @FXML

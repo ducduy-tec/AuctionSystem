@@ -2,7 +2,6 @@ package com.auction.client.controller;
 
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
-import com.auction.client.util.AuctionMapper;
 import com.auction.client.util.SceneNavigator;
 import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
@@ -54,10 +53,7 @@ public class AuctionCardController {
 
     @FXML
     private void handlePay() {
-        if (AuctionMapper.completePayment(item)) {
-            refresh();
-            SceneNavigator.showInfo("Thanh toán", "Thanh toán thành công!");
-        }
+        PaymentAction.submit(payButton, item, this::refresh);
     }
 
     @FXML

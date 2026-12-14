@@ -205,6 +205,14 @@ public class AuctionRoomController {
                 if (newEndMillis > 0 && currentAuctionDto != null && newEndMillis > currentAuctionDto.endTime) {
                     currentAuctionDto.endTime = newEndMillis;
                     targetTime = toLocalDateTime(newEndMillis);
+                    // A confirmed bid can arrive just after the local clock reached the old deadline.
+                    if (roomStatus == AuctionStatus.FINISHED && !isTargetReached()) {
+                        roomStatus = AuctionStatus.RUNNING;
+                        currentItem.setStatus(roomStatus);
+                        statusLabel.setText(roomStatus.getLabel());
+                        setBidControlsDisabled(UserSession.getInstance().isSeller());
+                    }
+                    updateClockText();
                     showMessage("Phiên được gia hạn thêm 30 giây!");
                 }
             }
@@ -227,6 +235,10 @@ public class AuctionRoomController {
             endAuction();
         } else if (event == EventType.AUCTION_STATUS_CHANGED) {
             String statusStr = data.has("status") ? data.get("status").getAsString() : "";
+            if ("PAID".equalsIgnoreCase(statusStr)) {
+                displayPaid();
+                return;
+            }
             if ("CANCELED".equalsIgnoreCase(statusStr) || "CANCELLED".equalsIgnoreCase(statusStr)) {
                 roomStatus = AuctionStatus.CANCELLED;
                 clockLabel.setText("00:00:00");
@@ -325,6 +337,8 @@ public class AuctionRoomController {
             }
             return;
         }
+        // A partially elapsed second still counts toward the remaining bidding time.
+        if (left.getNano() != 0) left = left.plusSeconds(1);
         clockLabel.setText(String.format("%02d:%02d:%02d",
                 left.toHours(), left.toMinutesPart(), left.toSecondsPart()));
     }
@@ -514,21 +528,18 @@ public class AuctionRoomController {
     @FXML
     private void onPay() {
         if (roomStatus != AuctionStatus.FINISHED || !isRoomLeader()) return;
-        String auctionId = currentItem != null ? currentItem.getId() : null;
-        if (!AuctionMapper.updateStatusInDb(auctionId, AuctionStatus.PAID)) {
-            showMessage("Không thể cập nhật thanh toán.");
-            return;
-        }
-        if (currentItem != null) {
-            currentItem.setStatus(AuctionStatus.PAID);
-        }
+        PaymentAction.submit(payButton, currentItem, this::displayPaid);
+    }
+
+    private void displayPaid() {
+        currentItem.setStatus(AuctionStatus.PAID);
         roomStatus = AuctionStatus.PAID;
         statusLabel.setText(AuctionStatus.PAID.getLabel());
         clockLabel.setText("00:00:00");
         stopTimelines();
         updatePayButtonVisibility();
         showMessage("Thanh toán thành công!");
-        SceneNavigator.showInfo("Thanh toán", "Thanh toán thành công!");
+        setBidControlsDisabled(true);
     }
 
     private void showMessage(String text) {

@@ -100,6 +100,28 @@ class AuctionServiceTest {
         assertEquals(AuctionStatus.FINISHED, auctionDao.findById(auction.getId()).getStatus());
     }
 
+    @Test
+    void expiryChecksCurrentStateAndPreservesSuccessfulPayment() {
+        Auction auction = createAuction();
+        service.startAuction(auction.getId());
+        service.endAuction(auction.getId());
+        auction.setCurrentWinnerId("winner");
+        LocalDateTime deadline = auction.getEndTime().plusMinutes(5);
+        assertFalse(service.cancelIfUnpaid(auction.getId(), deadline.minusSeconds(1)));
+        service.markAsPaid(auction.getId());
+        assertFalse(service.cancelIfUnpaid(auction.getId(), deadline));
+        assertEquals(AuctionStatus.PAID, auction.getStatus());
+    }
+
+    @Test
+    void unpaidAuctionExpiresAtPaymentDeadline() {
+        Auction auction = createAuction();
+        service.startAuction(auction.getId());
+        service.endAuction(auction.getId());
+        assertTrue(service.cancelIfUnpaid(auction.getId(), auction.getEndTime().plusMinutes(5)));
+        assertEquals(AuctionStatus.CANCELED, auction.getStatus());
+    }
+
     private Auction createAuction() throws DataAccessException {
         LocalDateTime start = LocalDateTime.now().plusHours(1);
         return service.createAuction("item-1", "seller-1", 100, 10, start, start.plusHours(2));

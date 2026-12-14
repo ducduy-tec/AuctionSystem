@@ -1,8 +1,8 @@
 package com.auction.server.pattern.observer;
 
-import com.auction.common.model.Auction;
-import com.auction.common.model.BidTransaction;
+import com.auction.common.protocol.dto.AuctionDTO;
+import com.auction.common.protocol.dto.BidDTO;
 
 public interface AuctionObserver {
-    void onBidPlaced(Auction auction, BidTransaction bid);
+    void onBidPlaced(AuctionDTO auction, BidDTO bid);
 }

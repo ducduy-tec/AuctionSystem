@@ -63,3 +63,11 @@ CREATE TABLE IF NOT EXISTS auto_bids (
 
 CREATE INDEX IF NOT EXISTS idx_auto_bids_active_auction
     ON auto_bids (auction_id, active, max_bid DESC, registered_at ASC);
+
+CREATE INDEX IF NOT EXISTS idx_bids_auction ON bids (auction_id);
+
+CREATE TABLE IF NOT EXISTS websocket_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+);

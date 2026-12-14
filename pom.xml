@@ -190,14 +190,9 @@
                             <filters combine.children="append">
                                 <filter>
                                     <artifact>com.auction:auction-system</artifact>
-                                    <!-- AuctionMapper still uses the SQLite auction DAO. -->
                                     <includes>
                                         <include>com/auction/client/**</include>
                                         <include>com/auction/common/**</include>
-                                        <include>com/auction/server/dao/AuctionDao.class</include>
-                                        <include>com/auction/server/dao/impl/AuctionDaoImpl.class</include>
-                                        <include>com/auction/server/pattern/singleton/DatabaseConnection.class</include>
-                                        <include>schema.sql</include>
                                         <include>config.properties</include>
                                     </includes>
                                 </filter>

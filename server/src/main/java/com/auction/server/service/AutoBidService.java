@@ -65,9 +65,26 @@ public class AutoBidService {
         Connection getConnection() throws SQLException;
     }
 
+    public record Settings(long maxBid, long increment) {}
+
+    public Settings getSettings(String id, String userId) {
+        AutoBid rule = getAutoBid(id, userId);
+        return rule == null ? null : new Settings((long) rule.getMaxBid(), (long) rule.getIncrement());
+    }
+
+    @FunctionalInterface
+    public interface BidResultMapper<T> {
+        T prepare(Connection connection, Auction auction, List<BidTransaction> bids);
+    }
+
     /** Places a manual bid and resolves all active proxy bids in the same transaction. */
     public BidUpdateEvent placeBidAndResolve(String auctionId, String bidderId, double amount)
             throws DataAccessException {
+        return placeBidAndResolve(auctionId, bidderId, amount, (conn, auction, bids) -> toEvent(auction, bids));
+    }
+
+    public <T> T placeBidAndResolve(String auctionId, String bidderId, double amount,
+            BidResultMapper<T> mapper) {
         requireId(auctionId, "auctionId");
         requireId(bidderId, "bidderId");
         if (!Double.isFinite(amount) || amount <= 0) {
@@ -97,8 +114,9 @@ public class AutoBidService {
                 List<BidTransaction> newBids = new ArrayList<>();
                 newBids.add(manualBid);
                 newBids.addAll(resolveAfterBid(connection, auction));
+                T result = mapper.prepare(connection, auction, newBids);
                 connection.commit();
-                return toEvent(auction, newBids);
+                return result;
             } catch (RuntimeException e) {
                 rollback(connection, e);
                 throw e;
@@ -115,6 +133,11 @@ public class AutoBidService {
 
     public BidUpdateEvent enableAutoBid(String auctionId, String bidderId, double maxBid, double increment)
             throws DataAccessException {
+        return enableAutoBid(auctionId, bidderId, maxBid, increment, (conn, auction, bids) -> toEvent(auction, bids));
+    }
+
+    public <T> T enableAutoBid(String auctionId, String bidderId, double maxBid, double increment,
+            BidResultMapper<T> mapper) {
         requireId(auctionId, "auctionId");
         requireId(bidderId, "bidderId");
         if (!Double.isFinite(maxBid) || !Double.isFinite(increment) || maxBid <= 0 || increment <= 0) {
@@ -139,8 +162,9 @@ public class AutoBidService {
                 autoBidDao.saveOrUpdate(connection,
                         new AutoBid(null, auctionId, bidderId, maxBid, increment));
                 List<BidTransaction> newBids = resolveAfterBid(connection, auction);
+                T result = mapper.prepare(connection, auction, newBids);
                 connection.commit();
-                return toEvent(auction, newBids);
+                return result;
             } catch (RuntimeException e) {
                 rollback(connection, e);
                 throw e;

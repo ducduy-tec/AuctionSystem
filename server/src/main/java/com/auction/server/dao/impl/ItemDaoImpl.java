@@ -50,8 +50,15 @@ public class ItemDaoImpl implements ItemDao {
 
     @Override
     public Item findById(String id) throws DataAccessException {
-        try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID_SQL)) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
+            return findById(conn, id);
+        } catch (SQLException e) {
+            throw new DataAccessException("Cannot read Item: " + id, e);
+        }
+    }
+
+    public Item findById(Connection conn, String id) {
+        try (PreparedStatement ps = conn.prepareStatement(SELECT_BY_ID_SQL)) {
             ps.setString(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? mapRow(rs) : null;

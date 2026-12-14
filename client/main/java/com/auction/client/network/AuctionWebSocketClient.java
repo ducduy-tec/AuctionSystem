@@ -204,6 +204,12 @@ public class AuctionWebSocketClient extends WebSocketClient {
         return sendRequest(Action.CREATE_AUCTION, payload);
     }
 
+    public CompletableFuture<Message> payAuction(String auctionId) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("auctionId", auctionId);
+        return sendRequest(Action.PAY_AUCTION, payload);
+    }
+
     public CompletableFuture<Message> cancelAuction(String auctionId) {
         JsonObject payload = new JsonObject();
         payload.addProperty("auctionId", auctionId);

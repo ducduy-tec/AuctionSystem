@@ -166,14 +166,36 @@ public class AuctionService {
         return auctionDao.findByStatus(AuctionStatus.RUNNING);
     }
 
+    public List<Auction> getFinishedAuctions() {
+        return auctionDao.findByStatus(AuctionStatus.FINISHED);
+    }
+
+    public boolean paymentExpired(Auction auction, LocalDateTime now) {
+        return auction.getEndTime() != null && !now.isBefore(auction.getEndTime().plusMinutes(5));
+    }
+
+    public boolean cancelIfUnpaid(String id, LocalDateTime now) {
+        Auction auction = getAuctionOrThrow(id);
+        if (auction.getStatus() != AuctionStatus.FINISHED || !paymentExpired(auction, now)) return false;
+        auction.setStatus(AuctionStatus.CANCELED);
+        auctionDao.update(auction);
+        return true;
+    }
     public void autoCloseExpiredAuctions() throws DataAccessException {
         List<Auction> runningAuctions = auctionDao.findByStatus(AuctionStatus.RUNNING);
         LocalDateTime now = LocalDateTime.now();
 
         for (Auction auction : runningAuctions) {
-            if (now.isAfter(auction.getEndTime())) {
-                auction.setStatus(AuctionStatus.FINISHED);
-                auctionDao.update(auction);
+            if (auction.getEndTime() == null || now.isBefore(auction.getEndTime())) continue;
+            var lock = com.auction.server.concurrency.AuctionLockManager.lockFor(auction.getId());
+            lock.lock();
+            try {
+                Auction fresh = getAuctionOrThrow(auction.getId());
+                if (fresh.getStatus() == AuctionStatus.RUNNING && !now.isBefore(fresh.getEndTime())) {
+                    endAuction(fresh.getId());
+                }
+            } finally {
+                lock.unlock();
             }
         }
     }

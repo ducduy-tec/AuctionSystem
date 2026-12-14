@@ -21,6 +21,18 @@ public class BidDaoImpl implements BidDao {
     private static final String SELECT_BY_BIDDER_SQL =
             SELECT_BIDS + "WHERE bidder_id = ? ORDER BY bid_time ASC, id ASC";
 
+    public int countByAuctionId(Connection conn, String id) {
+        try (var query = conn.prepareStatement("SELECT COUNT(*) FROM bids WHERE auction_id = ?")) {
+            query.setString(1, id);
+            try (var rows = query.executeQuery()) {
+                rows.next();
+                return rows.getInt(1);
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException("Cannot count bids for auction " + id, e);
+        }
+    }
+
     @Override
     public void insert(BidTransaction bid) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection()) {

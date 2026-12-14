@@ -1,7 +1,7 @@
 package com.auction.server.pattern.observer;
 
-import com.auction.common.model.Auction;
-import com.auction.common.model.BidTransaction;
+import com.auction.common.protocol.dto.AuctionDTO;
+import com.auction.common.protocol.dto.BidDTO;
 
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -22,7 +22,7 @@ public class ClientBroadcaster implements AuctionSubject {
     }
 
     @Override
-    public void notifyBidPlaced(Auction auction, BidTransaction bid) {
+    public void notifyBidPlaced(AuctionDTO auction, BidDTO bid) {
         Objects.requireNonNull(auction, "auction không được null");
         Objects.requireNonNull(bid, "bid không được null");
 
