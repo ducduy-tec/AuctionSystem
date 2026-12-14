@@ -33,11 +33,14 @@ import com.auction.server.dao.UserDao;
 import com.auction.server.dao.impl.BidDaoImpl;
 import com.auction.server.dao.impl.ItemDaoImpl;
 import com.auction.server.dao.impl.UserDaoImpl;
+import com.auction.server.pattern.observer.AuctionSubject;
+import com.auction.server.pattern.observer.ClientBroadcaster;
 import com.auction.server.service.AuctionService;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import org.java_websocket.WebSocket;
+import org.java_websocket.exceptions.WebsocketNotConnectedException;
 import org.java_websocket.handshake.ClientHandshake;
 import org.java_websocket.server.WebSocketServer;
 
@@ -63,6 +66,7 @@ public class AuctionWebSocketServer extends WebSocketServer {
     private final UserDao userDao;
     private final ItemDao itemDao;
     private final BidDao bidDao;
+    private final AuctionSubject bidEvents = new ClientBroadcaster();
 
     private final Map<WebSocket, User> authenticatedUsers = new ConcurrentHashMap<>();
     private final Map<String, Set<WebSocket>> auctionRooms = new ConcurrentHashMap<>();
@@ -77,6 +81,7 @@ public class AuctionWebSocketServer extends WebSocketServer {
         this.userDao = new UserDaoImpl();
         this.itemDao = new ItemDaoImpl();
         this.bidDao = new BidDaoImpl();
+        bidEvents.subscribe(this::broadcastBidPlaced);
     }
 
     @Override
@@ -318,25 +323,33 @@ public class AuctionWebSocketServer extends WebSocketServer {
             addAutoBidSettings(response, auctionId, user.getId());
         }
 
-        AuctionDTO auction = toAuctionDTO(auctionService.getAuctionById(auctionId));
-        List<BidDTO> bids = new ArrayList<>();
-        for (BidTransaction bid : update.getNewBids()) {
-            bids.add(toBidDTO(bid));
+        Auction auction = auctionService.getAuctionById(auctionId);
+        List<BidTransaction> newBids = update.getNewBids();
+        if (req.action == Action.PLACE_BID) {
+            response.add("bid", gson.toJsonTree(toBidDTO(newBids.getFirst())));
         }
-        if (req.action == Action.PLACE_BID) response.add("bid", gson.toJsonTree(bids.getFirst()));
-        response.add("auction", gson.toJsonTree(auction));
-        sendResponse(conn, req.id, req.action, response);
+        response.add("auction", gson.toJsonTree(toAuctionDTO(auction)));
+        try {
+            sendResponse(conn, req.id, req.action, response);
+        } catch (WebsocketNotConnectedException ignored) {
+            // The bids are committed even if the requester has disconnected.
+        }
 
-        for (BidDTO bid : bids) {
-            JsonObject data = new JsonObject();
-            data.addProperty("auctionId", auctionId);
-            data.add("bid", gson.toJsonTree(bid));
-            data.addProperty("newPrice", bid.amount);
-            data.addProperty("leaderId", bid.bidderId);
-            data.addProperty("leaderName", bid.bidderName);
-            data.addProperty("endTime", auction.endTime);
-            broadcastToRoom(auctionId, EventType.BID_PLACED, data);
+        for (BidTransaction bid : newBids) {
+            bidEvents.notifyBidPlaced(auction, bid);
         }
+    }
+
+    private void broadcastBidPlaced(Auction auction, BidTransaction transaction) {
+        BidDTO bid = toBidDTO(transaction);
+        JsonObject data = new JsonObject();
+        data.addProperty("auctionId", auction.getId());
+        data.add("bid", gson.toJsonTree(bid));
+        data.addProperty("newPrice", bid.amount);
+        data.addProperty("leaderId", bid.bidderId);
+        data.addProperty("leaderName", bid.bidderName);
+        data.addProperty("endTime", toEpochMillis(auction.getEndTime()));
+        broadcastToRoom(auction.getId(), EventType.BID_PLACED, data);
     }
 
     private void handleCreateItem(WebSocket conn, Message req) throws DataAccessException {
@@ -498,7 +511,11 @@ public class AuctionWebSocketServer extends WebSocketServer {
         String json = gson.toJson(eventMsg);
         for (WebSocket client : subscribers) {
             if (client.isOpen()) {
-                client.send(json);
+                try {
+                    client.send(json);
+                } catch (WebsocketNotConnectedException ignored) {
+                    // The connection closed between isOpen() and send().
+                }
             }
         }
     }
