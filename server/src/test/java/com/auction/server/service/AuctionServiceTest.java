@@ -4,9 +4,7 @@ import com.auction.common.exception.DataAccessException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
 import com.auction.common.model.item.Art;
-import com.auction.common.model.item.Item;
 import com.auction.server.dao.AuctionDao;
-import com.auction.server.dao.ItemDao;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -122,6 +120,37 @@ class AuctionServiceTest {
         assertEquals(AuctionStatus.CANCELED, auction.getStatus());
     }
 
+    @Test
+    void runningAuctionCanBeCanceledAndCannotResume() {
+        Auction auction = createAuction();
+        service.startAuction(auction.getId());
+        assertThrows(IllegalStateException.class, () -> service.startAuction(auction.getId()));
+
+        service.cancelAuction(auction.getId());
+
+        assertThrows(IllegalStateException.class, () -> service.startAuction(auction.getId()));
+        assertThrows(IllegalStateException.class, () -> service.endAuction(auction.getId()));
+        assertEquals(AuctionStatus.CANCELED, service.getAuctionById(auction.getId()).getStatus());
+    }
+
+    @Test
+    void autoCloseFinishesOnlyExpiredRunningAuctions() {
+        LocalDateTime pastEnd = LocalDateTime.now().minusHours(1);
+        Auction expired = service.createAuction("item-1", "seller-1", 100, 10,
+                pastEnd.minusHours(1), pastEnd);
+        Auction stillRunning = createAuction();
+        Auction stillOpen = service.createAuction("item-1", "seller-1", 100, 10,
+                pastEnd.minusHours(1), pastEnd);
+        service.startAuction(expired.getId());
+        service.startAuction(stillRunning.getId());
+
+        service.autoCloseExpiredAuctions();
+
+        assertEquals(AuctionStatus.FINISHED, service.getAuctionById(expired.getId()).getStatus());
+        assertEquals(AuctionStatus.RUNNING, service.getAuctionById(stillRunning.getId()).getStatus());
+        assertEquals(AuctionStatus.OPEN, service.getAuctionById(stillOpen.getId()).getStatus());
+    }
+
     private Auction createAuction() throws DataAccessException {
         LocalDateTime start = LocalDateTime.now().plusHours(1);
         return service.createAuction("item-1", "seller-1", 100, 10, start, start.plusHours(2));
@@ -142,17 +171,5 @@ class AuctionServiceTest {
         }
         @Override public void update(Auction auction) { auctions.put(auction.getId(), auction); }
         @Override public void delete(String id) { auctions.remove(id); }
-    }
-
-    private static class InMemoryItemDao implements ItemDao {
-        private final Map<String, Item> items = new HashMap<>();
-        @Override public void insert(Item item) { items.put(item.getId(), item); }
-        @Override public Item findById(String id) { return items.get(id); }
-        @Override public List<Item> findAll() { return new ArrayList<>(items.values()); }
-        @Override public List<Item> findBySellerId(String sellerId) {
-            return items.values().stream().filter(i -> sellerId.equals(i.getSellerId())).toList();
-        }
-        @Override public void update(Item item) { items.put(item.getId(), item); }
-        @Override public void delete(String id) { items.remove(id); }
     }
 }
