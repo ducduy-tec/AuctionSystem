@@ -9,10 +9,19 @@ import com.auction.server.dao.ItemDao;
 import com.auction.server.dao.impl.ItemDaoImpl;
 
 import java.util.HashMap;
+import java.util.Objects;
 import java.util.UUID;
 
 public class ItemService {
-    private final ItemDao itemDao = new ItemDaoImpl();
+    private final ItemDao itemDao;
+
+    public ItemService() {
+        this(new ItemDaoImpl());
+    }
+
+    ItemService(ItemDao itemDao) {
+        this.itemDao = Objects.requireNonNull(itemDao, "itemDao");
+    }
 
     public Item find(String id) {
         return itemDao.findById(id);
