@@ -1,21 +1,15 @@
 package com.auction.server.service;
 
-import com.auction.common.exception.AuctionClosedException;
 import com.auction.common.exception.DataAccessException;
-import com.auction.common.exception.InvalidBidException;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
-import com.auction.common.model.BidTransaction;
 import com.auction.common.model.item.Item;
 import com.auction.server.dao.AuctionDao;
-import com.auction.server.dao.BidDao;
 import com.auction.server.dao.ItemDao;
 import com.auction.server.dao.impl.AuctionDaoImpl;
-import com.auction.server.dao.impl.BidDaoImpl;
 import com.auction.server.dao.impl.ItemDaoImpl;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 public class AuctionService {
 
@@ -72,36 +66,6 @@ public class AuctionService {
         auctionDao.insert(auction);
 
         return auction;
-    }
-
-    public synchronized BidTransaction placeBid(String auctionId, String bidderId, double amount) throws DataAccessException {
-        Auction auction = getAuctionOrThrow(auctionId);
-        if (auction.getStatus() != AuctionStatus.RUNNING) {
-            throw new AuctionClosedException("Phiên đấu giá không ở trạng thái RUNNING!");
-        }
-        if (auction.getEndTime() != null && LocalDateTime.now().isAfter(auction.getEndTime())) {
-            auction.setStatus(AuctionStatus.FINISHED);
-            auctionDao.update(auction);
-            throw new AuctionClosedException("Phiên đấu giá đã kết thúc!");
-        }
-        if (bidderId.equals(auction.getSellerId())) {
-            throw new InvalidBidException("Người bán không thể tự đặt giá cho sản phẩm của mình!");
-        }
-        double minBid = (auction.getCurrentWinnerId() == null)
-                ? auction.getCurrentPrice()
-                : auction.getCurrentPrice() + auction.getStepPrice();
-        if (amount < minBid) {
-            throw new InvalidBidException("Giá đặt phải từ " + (long) minBid + " VND trở lên!");
-        }
-
-        auction.setCurrentPrice(amount);
-        auction.setCurrentWinnerId(bidderId);
-        auctionDao.update(auction);
-
-        BidDao bidDao = new BidDaoImpl();
-        BidTransaction bid = new BidTransaction(UUID.randomUUID().toString(), auctionId, bidderId, amount);
-        bidDao.insert(bid);
-        return bid;
     }
 
     public void startAuction(String auctionId) throws DataAccessException {
