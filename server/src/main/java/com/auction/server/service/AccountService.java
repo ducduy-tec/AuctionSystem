@@ -10,12 +10,20 @@ import com.auction.server.dao.impl.UserDaoImpl;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Objects;
 import java.util.UUID;
 
 public class AccountService {
-    private final UserDao userDao = new UserDaoImpl();
-
+    private final UserDao userDao;
     private final SessionDao sessions = new SessionDao();
+
+    public AccountService() {
+        this(new UserDaoImpl());
+    }
+
+    AccountService(UserDao userDao) {
+        this.userDao = Objects.requireNonNull(userDao, "userDao");
+    }
 
     public String issueSession(User user) {
         return sessions.issue(user.getId());
