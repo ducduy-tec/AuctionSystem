@@ -18,9 +18,12 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
-import javafx.scene.control.ToggleButton;
+import javafx.scene.control.RadioButton;
+import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -38,21 +41,24 @@ public class AdminController {
     @FXML private Label         adminNameLabel;
     @FXML private Label         totalLabel;
     @FXML private VBox          auctionRows;
+    @FXML private HBox          tableHeader;
     @FXML private StackPane     emptyPane;
-    @FXML private ToggleButton  chipAll;
-    @FXML private ToggleButton  chipOpen;
-    @FXML private ToggleButton  chipRunning;
-    @FXML private ToggleButton  chipFinished;
-    @FXML private ToggleButton  chipCancelled;
+    @FXML private FlowPane      statusFilters;
 
     private final Gson gson = new Gson();
     private final List<AuctionItem> allItems = new ArrayList<>();
-    private String activeFilter = "ALL";
+    private final ToggleGroup filterGroup = new ToggleGroup();
+    private AuctionStatus activeFilter;
 
     @FXML
     private void initialize() {
         String name = UserSession.getInstance().getUsername();
         adminNameLabel.setText(name != null && !name.isBlank() ? name : "Admin");
+        tableHeader.prefWidthProperty().bind(auctionRows.widthProperty());
+        addStatusFilter("Tất cả", null).setSelected(true);
+        for (AuctionStatus status : AuctionStatus.values()) {
+            addStatusFilter(status.getLabel(), status);
+        }
         loadFromServer();
     }
 
@@ -85,26 +91,25 @@ public class AdminController {
         SceneNavigator.switchRoot(adminNameLabel, "/com/auction/client/fxml/Login.fxml", "Auction System — Đăng nhập");
     }
 
-    @FXML private void handleFilter() {
-        for (ToggleButton chip : List.of(chipAll, chipOpen, chipRunning, chipFinished, chipCancelled)) {
-            if (chip.isSelected()) {
-                activeFilter = chip.getText().toUpperCase();
-                List.of(chipAll, chipOpen, chipRunning, chipFinished, chipCancelled)
-                        .stream().filter(c -> c != chip).forEach(c -> c.setSelected(false));
+    private RadioButton addStatusFilter(String label, AuctionStatus status) {
+        RadioButton button = new RadioButton(label);
+        button.getStyleClass().setAll("toggle-button", "admin-chip");
+        button.setToggleGroup(filterGroup);
+        button.selectedProperty().addListener((observable, wasSelected, selected) -> {
+            if (selected) {
+                activeFilter = status;
                 renderRows();
-                return;
             }
-        }
-        chipAll.setSelected(true);
-        activeFilter = "ALL";
-        renderRows();
+        });
+        statusFilters.getChildren().add(button);
+        return button;
     }
 
     private void renderRows() {
         auctionRows.getChildren().clear();
 
         List<AuctionItem> filtered = allItems.stream()
-                .filter(this::matchFilter)
+                .filter(item -> activeFilter == null || item.getStatus() == activeFilter)
                 .toList();
 
         totalLabel.setText(filtered.size() + " / " + allItems.size() + " phiên");
@@ -118,23 +123,15 @@ public class AdminController {
         }
     }
 
-    private boolean matchFilter(AuctionItem item) {
-        return switch (activeFilter) {
-            case "OPEN"      -> item.getStatus() == AuctionStatus.OPEN;
-            case "RUNNING"   -> item.getStatus() == AuctionStatus.RUNNING;
-            case "FINISHED"  -> item.getStatus() == AuctionStatus.FINISHED;
-            case "CANCELLED" -> item.getStatus() == AuctionStatus.CANCELLED;
-            default          -> true;
-        };
-    }
-
     private HBox buildRow(AuctionItem item) {
         HBox row = new HBox(0);
         row.getStyleClass().add("admin-row");
         row.setAlignment(Pos.CENTER_LEFT);
 
         VBox nameCol = new VBox(2);
-        nameCol.setMinWidth(260);
+        nameCol.setMinWidth(0);
+        nameCol.setPrefWidth(260);
+        nameCol.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(nameCol, Priority.ALWAYS);
         Label nameLbl = new Label(item.getName());
         nameLbl.getStyleClass().add("row-name");
@@ -144,26 +141,24 @@ public class AdminController {
 
         Label catLbl = new Label(item.getCategory());
         catLbl.getStyleClass().add("row-sub");
-        catLbl.setMinWidth(110);
+        fixWidth(catLbl, 110);
 
         Label priceLbl = new Label(VND.format(item.getCurrentHighestBid()) + " ₫");
         priceLbl.getStyleClass().add("row-price");
-        priceLbl.setMinWidth(130);
+        fixWidth(priceLbl, 130);
 
         Label bidsLbl = new Label(String.valueOf(item.getBidCount()));
         bidsLbl.getStyleClass().add("row-bids");
-        bidsLbl.setMinWidth(80);
+        fixWidth(bidsLbl, 80);
 
         Label statusPill = statusPill(item.getStatus());
-        statusPill.setMinWidth(100);
+        HBox statusCell = new HBox(statusPill);
+        statusCell.setAlignment(Pos.CENTER_LEFT);
+        fixWidth(statusCell, 100);
 
         HBox actions = new HBox(8);
         actions.setAlignment(Pos.CENTER_LEFT);
-        actions.setMinWidth(230);
-
-        Button detailBtn = new Button("Chi tiết");
-        detailBtn.getStyleClass().add("btn-detail");
-        detailBtn.setOnAction(e -> handleDetail(item));
+        fixWidth(actions, 160);
 
         Button cancelBtn = new Button("Hủy phiên");
         cancelBtn.getStyleClass().add("btn-cancel");
@@ -176,9 +171,14 @@ public class AdminController {
         deleteBtn.getStyleClass().add("btn-delete");
         deleteBtn.setOnAction(e -> handleDelete(item));
 
-        actions.getChildren().addAll(detailBtn, cancelBtn, deleteBtn);
-        row.getChildren().addAll(nameCol, catLbl, priceLbl, bidsLbl, statusPill, actions);
+        actions.getChildren().addAll(cancelBtn, deleteBtn);
+        row.getChildren().addAll(nameCol, catLbl, priceLbl, bidsLbl, statusCell, actions);
         return row;
+    }
+    private static void fixWidth(Region node, double width) {
+        node.setMinWidth(width);
+        node.setPrefWidth(width);
+        node.setMaxWidth(width);
     }
 
     private static Label statusPill(AuctionStatus status) {
@@ -192,18 +192,6 @@ public class AdminController {
         };
         pill.getStyleClass().add(styleClass);
         return pill;
-    }
-
-    private void handleDetail(AuctionItem item) {
-        try {
-            AuctionDetailController detail = SceneNavigator.open(
-                    adminNameLabel,
-                    "/com/auction/client/fxml/AuctionDetail.fxml",
-                    "Auction System — " + item.getName());
-            detail.show(item);
-        } catch (IOException ex) {
-            showError("Không thể mở chi tiết phiên: " + ex.getMessage());
-        }
     }
 
     private void handleCancel(AuctionItem item) {
@@ -232,15 +220,25 @@ public class AdminController {
 
     private void handleDelete(AuctionItem item) {
         boolean confirmed = confirm(
-                "Xóa sản phẩm",
-                "Bạn có chắc chắn muốn xóa \"" + item.getName() + "\" khỏi danh sách hiển thị không?");
+            "Xóa phiên đấu giá",
+            "Xóa vĩnh viễn \"" + item.getName() + "\" cùng toàn bộ lịch sử đặt giá?\n"
+                    + "Hành động này không thể hoàn tác.");
         if (!confirmed) return;
 
-        AuctionWebSocketClient.getInstance().cancelAuction(item.getId())
-                .thenAccept(res -> Platform.runLater(() -> {
+        AuctionWebSocketClient.getInstance().deleteAuction(item.getId())
+            .thenAccept(res -> Platform.runLater(() -> {
+                if (Boolean.TRUE.equals(res.ok)) {
                     allItems.remove(item);
                     renderRows();
-                }));
+                } else {
+                    showError(res.error != null && res.error.message != null
+                            ? res.error.message : "Không thể xóa phiên.");
+                }
+            }))
+            .exceptionally(ex -> {
+                Platform.runLater(() -> showError("Lỗi kết nối server: " + ex.getMessage()));
+                return null;
+            });
     }
 
     private static boolean confirm(String title, String message) {

@@ -1,4 +1,3 @@
-
 .admin-root {
     -fx-background-color: #0b0d10;
     -fx-font-family: "Segoe UI", system-ui, sans-serif;
@@ -37,6 +36,7 @@
     -fx-cursor: hand;
     -fx-font-size: 13px;
 }
+
 .back-button:hover {
     -fx-background-color: #1b2027;
     -fx-text-fill: #f2f4f7;
@@ -67,12 +67,22 @@
     -fx-cursor: hand;
     -fx-max-width: Infinity;
 }
-.nav-item:hover    { -fx-background-color: #1b2027; -fx-text-fill: #f2f4f7; }
-.nav-item-active   { -fx-background-color: #2a1a1a; -fx-text-fill: #f56b5a; -fx-font-weight: bold; }
+
+.nav-item:hover {
+    -fx-background-color: #1b2027;
+    -fx-text-fill: #f2f4f7;
+}
+
+.nav-item-active {
+    -fx-background-color: #2a1a1a;
+    -fx-text-fill: #f56b5a;
+    -fx-font-weight: bold;
+}
 
 .logout-button {
     -fx-text-fill: #e08a8a;
 }
+
 .logout-button:hover {
     -fx-background-color: #2a1b1b;
     -fx-text-fill: #f0a8a8;
@@ -85,9 +95,23 @@
     -fx-border-radius: 10;
     -fx-padding: 6 12;
 }
-.session-caption { -fx-text-fill: #6d7480; -fx-font-size: 10px; }
-.session-name    { -fx-text-fill: #f2f4f7; -fx-font-size: 13px; -fx-font-weight: bold; }
-.session-role    { -fx-text-fill: #f56b5a; -fx-font-size: 10px; -fx-font-weight: bold; }
+
+.session-caption {
+    -fx-text-fill: #6d7480;
+    -fx-font-size: 10px;
+}
+
+.session-name {
+    -fx-text-fill: #f2f4f7;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.session-role {
+    -fx-text-fill: #f56b5a;
+    -fx-font-size: 10px;
+    -fx-font-weight: bold;
+}
 
 .admin-content {
     -fx-background-color: #0b0d10;
@@ -124,7 +148,11 @@
     -fx-cursor: hand;
     -fx-font-size: 12px;
 }
-.admin-chip:hover    { -fx-border-color: #f56b5a; }
+
+.admin-chip:hover {
+    -fx-border-color: #f56b5a;
+}
+
 .admin-chip:selected {
     -fx-background-color: #2a1a1a;
     -fx-text-fill: #f56b5a;
@@ -132,11 +160,14 @@
     -fx-font-weight: bold;
 }
 
-.table-header {
+.table-header-strip {
     -fx-background-color: #14171c;
-    -fx-padding: 10 24;
+}
+
+.table-header {
     -fx-border-color: transparent transparent #2a2e36 transparent;
     -fx-border-width: 0 0 1 0;
+    -fx-padding: 10 24;
 }
 
 .th {
@@ -146,16 +177,23 @@
 }
 
 .table-scroll {
+    -fx-padding: 0;
     -fx-background-color: transparent;
     -fx-background: transparent;
 }
-.table-scroll .viewport { -fx-background-color: #0b0d10; }
+
+.table-scroll .viewport {
+    -fx-background-color: #0b0d10;
+}
+
 .table-scroll .scroll-bar:vertical .thumb {
     -fx-background-color: #2a2e36;
     -fx-background-radius: 8;
 }
 
-.table-body { -fx-spacing: 0; }
+.table-body {
+    -fx-spacing: 0;
+}
 
 .admin-row {
     -fx-background-color: #0b0d10;
@@ -163,30 +201,77 @@
     -fx-border-color: transparent transparent #1e2229 transparent;
     -fx-border-width: 0 0 1 0;
 }
-.admin-row:hover { -fx-background-color: #121518; }
 
-.row-name    { -fx-text-fill: #f2f4f7; -fx-font-size: 13px; -fx-font-weight: bold; }
-.row-sub     { -fx-text-fill: #8b919a; -fx-font-size: 11px; }
-.row-price   { -fx-text-fill: #4fb572; -fx-font-size: 13px; -fx-font-weight: bold; }
-.row-bids    { -fx-text-fill: #c5cad3; -fx-font-size: 12px; }
+.admin-row:hover {
+    -fx-background-color: #121518;
+}
 
-.pill-open      { -fx-background-color:#1a2233; -fx-text-fill:#5ab4f5; -fx-background-radius:999; -fx-padding:3 10; -fx-font-size:11px; -fx-font-weight:bold; }
-.pill-running   { -fx-background-color:#1a3324; -fx-text-fill:#4fb572; -fx-background-radius:999; -fx-padding:3 10; -fx-font-size:11px; -fx-font-weight:bold; }
-.pill-finished  { -fx-background-color:#2a2218; -fx-text-fill:#e0a35a; -fx-background-radius:999; -fx-padding:3 10; -fx-font-size:11px; -fx-font-weight:bold; }
-.pill-cancelled { -fx-background-color:#2a1a1a; -fx-text-fill:#e07a7a; -fx-background-radius:999; -fx-padding:3 10; -fx-font-size:11px; -fx-font-weight:bold; }
-.pill-paid      { -fx-background-color:#1a1a2a; -fx-text-fill:#9b8ef5; -fx-background-radius:999; -fx-padding:3 10; -fx-font-size:11px; -fx-font-weight:bold; }
+.row-name {
+    -fx-text-fill: #f2f4f7;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
 
-.btn-detail {
-    -fx-background-color: transparent;
-    -fx-border-color: #2a2e36;
-    -fx-border-radius: 7;
-    -fx-background-radius: 7;
+.row-sub {
+    -fx-text-fill: #8b919a;
+    -fx-font-size: 11px;
+}
+
+.row-price {
+    -fx-text-fill: #4fb572;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.row-bids {
     -fx-text-fill: #c5cad3;
     -fx-font-size: 12px;
-    -fx-padding: 5 12;
-    -fx-cursor: hand;
 }
-.btn-detail:hover { -fx-border-color: #5ab4f5; -fx-text-fill: #5ab4f5; }
+
+.pill-open {
+    -fx-background-color: #1a2233;
+    -fx-text-fill: #5ab4f5;
+    -fx-background-radius: 999;
+    -fx-padding: 3 10;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.pill-running {
+    -fx-background-color: #1a3324;
+    -fx-text-fill: #4fb572;
+    -fx-background-radius: 999;
+    -fx-padding: 3 10;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.pill-finished {
+    -fx-background-color: #2a2218;
+    -fx-text-fill: #e0a35a;
+    -fx-background-radius: 999;
+    -fx-padding: 3 10;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.pill-cancelled {
+    -fx-background-color: #2a1a1a;
+    -fx-text-fill: #e07a7a;
+    -fx-background-radius: 999;
+    -fx-padding: 3 10;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.pill-paid {
+    -fx-background-color: #1a1a2a;
+    -fx-text-fill: #9b8ef5;
+    -fx-background-radius: 999;
+    -fx-padding: 3 10;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
 
 .btn-cancel {
     -fx-background-color: transparent;
@@ -198,8 +283,14 @@
     -fx-padding: 5 12;
     -fx-cursor: hand;
 }
-.btn-cancel:hover   { -fx-border-color: #e0a35a; }
-.btn-cancel:disabled { -fx-opacity: 0.35; }
+
+.btn-cancel:hover {
+    -fx-border-color: #e0a35a;
+}
+
+.btn-cancel:disabled {
+    -fx-opacity: 0.35;
+}
 
 .btn-delete {
     -fx-background-color: transparent;
@@ -211,7 +302,16 @@
     -fx-padding: 5 12;
     -fx-cursor: hand;
 }
-.btn-delete:hover { -fx-border-color: #e07a7a; }
 
-.empty-pane  { -fx-padding: 60 20; }
-.empty-label { -fx-text-fill: #8b919a; -fx-font-size: 14px; }
+.btn-delete:hover {
+    -fx-border-color: #e07a7a;
+}
+
+.empty-pane {
+    -fx-padding: 60 20;
+}
+
+.empty-label {
+    -fx-text-fill: #8b919a;
+    -fx-font-size: 14px;
+}

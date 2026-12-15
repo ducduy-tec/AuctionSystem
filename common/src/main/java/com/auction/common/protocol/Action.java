@@ -15,5 +15,6 @@ public enum Action {
     CREATE_AUCTION,
     PAY_AUCTION,
     CANCEL_AUCTION,
-    GET_BID_HISTORY
+    GET_BID_HISTORY,
+    DELETE_AUCTION
 }

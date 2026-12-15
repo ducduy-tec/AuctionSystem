@@ -32,23 +32,20 @@
                         <Label fx:id="totalLabel" styleClass="page-subtitle" />
                     </VBox>
                 </HBox>
-                <HBox alignment="CENTER_LEFT" spacing="8">
-                    <Label styleClass="filter-label" text="Lọc:" />
-                    <ToggleButton fx:id="chipAll" onAction="#handleFilter" selected="true" styleClass="admin-chip" text="Tất cả" />
-                    <ToggleButton fx:id="chipOpen" onAction="#handleFilter" styleClass="admin-chip" text="Open" />
-                    <ToggleButton fx:id="chipRunning" onAction="#handleFilter" styleClass="admin-chip" text="Running" />
-                    <ToggleButton fx:id="chipFinished" onAction="#handleFilter" styleClass="admin-chip" text="Finished" />
-                    <ToggleButton fx:id="chipCancelled" onAction="#handleFilter" styleClass="admin-chip" text="Cancelled" />
-                </HBox>
+                <FlowPane fx:id="statusFilters" alignment="CENTER_LEFT" hgap="8" vgap="6">
+                    <Label styleClass="filter-label" text="Trạng thái đấu giá" />
+                </FlowPane>
             </VBox>
-            <HBox styleClass="table-header">
-                <Label minWidth="260" styleClass="th" text="Tên phiên / Sản phẩm" HBox.hgrow="ALWAYS" />
-                <Label minWidth="110" styleClass="th" text="Danh mục" />
-                <Label minWidth="130" styleClass="th" text="Giá hiện tại" />
-                <Label minWidth="80" styleClass="th" text="Lượt trả" />
-                <Label minWidth="100" styleClass="th" text="Trạng thái" />
-                <Label minWidth="230" styleClass="th" text="Thao tác" />
-            </HBox>
+            <StackPane alignment="CENTER_LEFT" styleClass="table-header-strip">
+              <HBox fx:id="tableHeader" minWidth="0" maxWidth="-Infinity" styleClass="table-header">
+                <Label minWidth="0" prefWidth="260" styleClass="th" text="Tên phiên / Sản phẩm" HBox.hgrow="ALWAYS" maxWidth="Infinity" />
+                <Label minWidth="110" prefWidth="110" maxWidth="110" styleClass="th" text="Danh mục" />
+                <Label minWidth="130" prefWidth="130" maxWidth="130" styleClass="th" text="Giá hiện tại" />
+                <Label minWidth="80"  prefWidth="80"  maxWidth="80"  styleClass="th" text="Lượt trả" />
+                <Label minWidth="100" prefWidth="100" maxWidth="100" styleClass="th" text="Trạng thái" />
+                <Label minWidth="160" prefWidth="160" maxWidth="160" styleClass="th" text="Thao tác" />
+              </HBox>
+            </StackPane>
             <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="table-scroll" VBox.vgrow="ALWAYS">
                 <VBox fx:id="auctionRows" styleClass="table-body" />
             </ScrollPane>

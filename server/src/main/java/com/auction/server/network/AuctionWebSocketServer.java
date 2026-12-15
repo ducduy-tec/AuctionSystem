@@ -110,6 +110,7 @@ public class AuctionWebSocketServer extends WebSocketServer {
                 case PAY_AUCTION -> withAuctionLock(req, () -> handlePayAuction(conn, req));
                 case CANCEL_AUCTION -> withAuctionLock(req, () -> handleCancelAuction(conn, req));
                 case GET_BID_HISTORY -> handleGetBidHistory(conn, req);
+                case DELETE_AUCTION -> withAuctionLock(req, () -> handleDeleteAuction(conn, req));
                 default -> sendError(conn, req.id, req.action, ErrorCode.BAD_REQUEST, "Action chưa được hỗ trợ");
             }
         } catch (RequestFailure e) {
@@ -255,6 +256,15 @@ public class AuctionWebSocketServer extends WebSocketServer {
     public void checkAndBroadcastExpiredAuctions() {
         auctions.expire((id, event) -> broadcastToRoom(id, EventType.AUCTION_ENDED, event),
                 id -> broadcastStatus(id, "CANCELED"));
+    }
+    private void handleDeleteAuction(WebSocket conn, Message req) {
+        User user = requireAuth(conn, req);
+        if (user == null) return;
+        String id = auctionId(req);
+        auctions.delete(id, user);
+        sendResponse(conn, req.id, req.action, new JsonObject());
+        broadcastStatus(id, "CANCELED");  
+        auctionRooms.remove(id);
     }
 
     private void broadcastToRoom(String auctionId, EventType eventType, JsonObject data) {

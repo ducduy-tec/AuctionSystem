@@ -116,14 +116,30 @@ public class AuctionDaoImpl implements AuctionDao {
 
     @Override
     public void delete(String id) throws DataAccessException {
-        try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(DELETE_SQL)) {
-            ps.setString(1, id);
-            if (ps.executeUpdate() == 0) {
-                throw new DataAccessException("Không tìm thấy phiên đấu giá có id = " + id);
+        try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                run(conn, "DELETE FROM automatic_bid_records WHERE bid_id IN "
+                    + "(SELECT id FROM bids WHERE auction_id = ?)", id);
+                run(conn, "DELETE FROM auto_bids WHERE auction_id = ?", id);
+                run(conn, "DELETE FROM bids WHERE auction_id = ?", id);
+                if (run(conn, "DELETE FROM auctions WHERE id = ?", id) == 0) {
+                    throw new DataAccessException("Không tìm thấy phiên đấu giá có id = " + id);
+                }
+                conn.commit();
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();
+                throw e;
             }
         } catch (SQLException e) {
             throw new DataAccessException("Không thể xóa phiên đấu giá id = " + id, e);
+        }
+    }
+
+    private static int run(Connection conn, String sql, String id) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, id);
+            return ps.executeUpdate();
         }
     }
 

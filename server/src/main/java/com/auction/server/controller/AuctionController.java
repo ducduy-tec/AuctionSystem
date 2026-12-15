@@ -165,4 +165,10 @@ public class AuctionController {
     private LocalDateTime fromEpochMillis(long millis) {
         return Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime();
     }
+    public void delete(String id, User user) {
+        if (!"ADMIN".equalsIgnoreCase(user.getRole())) {
+        throw new RequestFailure(ErrorCode.FORBIDDEN, "Chỉ ADMIN mới được xóa phiên");
+        }
+        auctionService.deleteAuction(id);
+}
 }

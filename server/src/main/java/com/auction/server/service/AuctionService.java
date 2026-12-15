@@ -163,4 +163,11 @@ public class AuctionService {
             }
         }
     }
+    public void deleteAuction(String auctionId) throws DataAccessException {
+        Auction auction = getAuctionOrThrow(auctionId);
+        if (auction.getStatus() == AuctionStatus.RUNNING) {
+            throw new IllegalStateException("Phiên đang diễn ra, hãy hủy phiên trước khi xóa!");
+        }
+        auctionDao.delete(auctionId);
+    }
 }

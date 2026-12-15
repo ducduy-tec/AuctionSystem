@@ -38,13 +38,6 @@ public class LoginController {
             showError("Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.");
             return;
         }
-
-        if ("admin".equals(username) && "admin".equals(password)) {
-            UserSession.login("admin", "Admin", "ADMIN");
-            SceneNavigator.goAdmin(loginButton);
-            return;
-        }
-
         loginButton.setDisable(true);
         AuctionWebSocketClient.getInstance().login(username, password)
                 .thenAccept(res -> Platform.runLater(() -> {
