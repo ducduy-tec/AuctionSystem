@@ -432,6 +432,21 @@
     -fx-text-fill: #4fb572;
 }
 
+.btn-delete {
+    -fx-background-color: transparent;
+    -fx-border-color: #2a2e36;
+    -fx-border-radius: 7;
+    -fx-background-radius: 7;
+    -fx-text-fill: #e07a7a;
+    -fx-font-size: 12px;
+    -fx-padding: 5 12;
+    -fx-cursor: hand;
+}
+
+.btn-delete:hover {
+    -fx-border-color: #e07a7a;
+}
+
 .product-row {
     -fx-background-color: #171b21;
     -fx-background-radius: 12;

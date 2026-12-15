@@ -126,6 +126,10 @@ public class AuctionService {
         return auctionDao.findAll();
     }
 
+    public void startDueAuctions() {
+        auctionDao.startDueAuctions(LocalDateTime.now());
+    }
+
     public List<Auction> getRunningAuctions() throws DataAccessException {
         return auctionDao.findByStatus(AuctionStatus.RUNNING);
     }
@@ -163,11 +167,13 @@ public class AuctionService {
             }
         }
     }
-    public void deleteAuction(String auctionId) throws DataAccessException {
-        Auction auction = getAuctionOrThrow(auctionId);
+    public void deleteAuction(Auction auction, boolean deleteItem) throws DataAccessException {
         if (auction.getStatus() == AuctionStatus.RUNNING) {
             throw new IllegalStateException("Phiên đang diễn ra, hãy hủy phiên trước khi xóa!");
         }
-        auctionDao.delete(auctionId);
+        if (deleteItem && auction.getStatus() == AuctionStatus.PAID) {
+            throw new IllegalStateException("Không thể xóa sản phẩm đã thanh toán.");
+        }
+        auctionDao.delete(auction.getId(), deleteItem ? auction.getItemId() : null);
     }
 }

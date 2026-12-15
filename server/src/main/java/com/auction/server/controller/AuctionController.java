@@ -89,11 +89,9 @@ public class AuctionController {
         Auction auction = auctionService.createAuction(
                 itemId, currentUser.getId(), item.getStartingPrice(), stepPrice, startTime, endTime
         );
-        auctionService.startAuction(auction.getId());
-        Auction runningAuction = auctionService.getAuctionById(auction.getId());
 
         JsonObject data = new JsonObject();
-        data.add("auction", gson.toJsonTree(views.describe(runningAuction)));
+        data.add("auction", gson.toJsonTree(views.describe(auction)));
         return data;
     }
 
@@ -124,6 +122,7 @@ public class AuctionController {
 
     public void expire(BiConsumer<String, JsonObject> notify, java.util.function.Consumer<String> canceled) {
         try {
+            auctionService.startDueAuctions();
             List<Auction> running = auctionService.getRunningAuctions();
             LocalDateTime now = LocalDateTime.now();
             for (Auction a : running) {
@@ -166,9 +165,12 @@ public class AuctionController {
         return Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime();
     }
     public void delete(String id, User user) {
-        if (!"ADMIN".equalsIgnoreCase(user.getRole())) {
-        throw new RequestFailure(ErrorCode.FORBIDDEN, "Chỉ ADMIN mới được xóa phiên");
+        Auction auction = auctionService.getAuctionById(id);
+        boolean seller = "SELLER".equalsIgnoreCase(user.getRole());
+        if (!"ADMIN".equalsIgnoreCase(user.getRole())
+                && !(seller && user.getId().equals(auction.getSellerId()))) {
+            throw new RequestFailure(ErrorCode.FORBIDDEN, "Bạn không có quyền xóa sản phẩm này.");
         }
-        auctionService.deleteAuction(id);
-}
+        auctionService.deleteAuction(auction, seller);
+    }
 }

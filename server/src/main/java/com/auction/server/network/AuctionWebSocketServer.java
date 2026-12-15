@@ -221,7 +221,9 @@ public class AuctionWebSocketServer extends WebSocketServer {
     private void handleCreateAuction(WebSocket conn, Message req) throws DataAccessException {
         User user = requireAuth(conn, req);
         if (user == null) return;
-        sendResponse(conn, req.id, req.action, auctions.create(user, asObject(req.payload)));
+        JsonObject created = auctions.create(user, asObject(req.payload));
+        sendResponse(conn, req.id, req.action, created);
+        broadcastEvent(getConnections(), EventType.AUCTION_CREATED, created);
     }
 
     private void handlePayAuction(WebSocket conn, Message req) {
@@ -263,14 +265,20 @@ public class AuctionWebSocketServer extends WebSocketServer {
         String id = auctionId(req);
         auctions.delete(id, user);
         sendResponse(conn, req.id, req.action, new JsonObject());
-        broadcastStatus(id, "CANCELED");  
+        broadcastStatus(id, "CANCELED");
+        JsonObject event = new JsonObject();
+        event.addProperty("auctionId", id);
+        broadcastEvent(getConnections(), EventType.AUCTION_DELETED, event);
         auctionRooms.remove(id);
     }
 
     private void broadcastToRoom(String auctionId, EventType eventType, JsonObject data) {
         Set<WebSocket> subscribers = auctionRooms.get(auctionId);
         if (subscribers == null || subscribers.isEmpty()) return;
+        broadcastEvent(subscribers, eventType, data);
+    }
 
+    private void broadcastEvent(Iterable<WebSocket> subscribers, EventType eventType, JsonObject data) {
         Message eventMsg = new Message();
         eventMsg.type = "EVENT";
         eventMsg.event = eventType;

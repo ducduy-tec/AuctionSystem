@@ -104,7 +104,7 @@ public class AuctionRoomController {
         autoBidMaxField.clear();
         autoBidIncrementField.clear();
         applyFallbackItem(item);
-        applyRoomState();
+        setBidControlsDisabled(true);
         connectAndLoadFromServer(item.getId());
     }
 
@@ -267,11 +267,11 @@ public class AuctionRoomController {
         }
 
         if (roomStatus == AuctionStatus.OPEN) {
-            startClock();
             setBidControlsDisabled(true);
             showMessage(isSeller
                     ? "Người bán (Seller) không thể đặt giá."
                     : "Phiên chưa mở. Chưa thể đặt giá.");
+            startClock();
             return;
         }
 

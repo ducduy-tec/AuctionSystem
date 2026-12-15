@@ -63,7 +63,7 @@
                                     <DatePicker fx:id="startDatePicker" promptText="Ngày" styleClass="dark-date" />
                                     <TextField fx:id="startTimeField" promptText="HH:mm" styleClass="search-field, compact-field" />
                                 </HBox>
-                                <Label styleClass="field-hint" text="Để trống để bắt đầu ngay" />
+                                <Label styleClass="field-hint" text="Chọn ngày và giờ bắt đầu trong tương lai." />
                             </VBox>
                             <VBox spacing="8">
                                 <Label styleClass="field-label" text="Kết thúc sau" />

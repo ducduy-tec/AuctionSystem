@@ -31,7 +31,7 @@ public final class AuctionMapper {
             default            -> rawType;
         };
 
-        AuctionStatus clientStatus = resolveStatusFromDTO(dto.status, dto.startTime, dto.endTime);
+        AuctionStatus clientStatus = resolveStatusFromDTO(dto.status, dto.endTime);
 
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime startTime = toLocalDateTime(dto.startTime);
@@ -78,7 +78,7 @@ public final class AuctionMapper {
         return ai;
     }
 
-    private static AuctionStatus resolveStatusFromDTO(String rawStatus, long startMillis, long endMillis) {
+    private static AuctionStatus resolveStatusFromDTO(String rawStatus, long endMillis) {
         AuctionStatus mapped = switch (rawStatus != null ? rawStatus.toUpperCase() : "OPEN") {
             case "RUNNING"  -> AuctionStatus.RUNNING;
             case "FINISHED" -> AuctionStatus.FINISHED;
@@ -88,16 +88,7 @@ public final class AuctionMapper {
         };
 
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime startTime = toLocalDateTime(startMillis);
         LocalDateTime endTime = toLocalDateTime(endMillis);
-
-        if (mapped == AuctionStatus.OPEN) {
-            if (startTime != null && startTime.isAfter(now)) return AuctionStatus.OPEN;
-            if (endTime != null && endTime.isAfter(now)) return AuctionStatus.RUNNING;
-            return (endTime == null || endTime.plus(PAYMENT_GRACE).isAfter(now))
-                    ? AuctionStatus.FINISHED
-                    : AuctionStatus.CANCELLED;
-        }
         if (mapped == AuctionStatus.RUNNING) {
             if (endTime != null && endTime.isAfter(now)) return AuctionStatus.RUNNING;
             return (endTime == null || endTime.plus(PAYMENT_GRACE).isAfter(now))

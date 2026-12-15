@@ -35,11 +35,6 @@
                                promptText="Nhập mật khẩu"
                                styleClass="dark-field"/>
             </VBox>
-
-            <HBox alignment="CENTER_RIGHT">
-                <Hyperlink text="Quên mật khẩu?" onAction="#handleForgotPassword" styleClass="link-accent"/>
-            </HBox>
-
             <Label fx:id="errorLabel" styleClass="error-label" wrapText="true" visible="false" managed="false"/>
 
             <Button fx:id="loginButton"

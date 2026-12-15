@@ -13,12 +13,17 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.geometry.Pos;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 import java.io.IOException;
@@ -219,7 +224,8 @@ public class MyProductsController {
             AuctionItem mapped = AuctionMapper.fromDTO(dto);
 
             VBox row = new VBox(4);
-            row.getStyleClass().add("product-row");
+            row.setMinWidth(0);
+            HBox.setHgrow(row, Priority.ALWAYS);
 
             Label name = new Label(item != null && item.name != null ? item.name : "Sản phẩm #" + dto.id);
             name.getStyleClass().add("product-row-title");
@@ -247,8 +253,38 @@ public class MyProductsController {
                 row.getChildren().add(schedule);
             }
 
-            myProductsList.getChildren().add(row);
+            Button delete = new Button("Xóa");
+            delete.getStyleClass().add("btn-delete");
+            delete.setMinWidth(Button.USE_PREF_SIZE);
+            delete.setDisable("PAID".equals(dto.status) || "RUNNING".equals(dto.status));
+            delete.setOnAction(event -> deleteProduct(dto, delete));
+            HBox entry = new HBox(12, row, delete);
+            entry.setAlignment(Pos.CENTER_LEFT);
+            entry.getStyleClass().add("product-row");
+            myProductsList.getChildren().add(entry);
         }
+    }
+
+    private void deleteProduct(AuctionDTO dto, Button delete) {
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "Xóa sản phẩm “" + dto.item.name + "”?", ButtonType.CANCEL, ButtonType.OK);
+        confirm.setHeaderText(null);
+        if (confirm.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
+
+        delete.setDisable(true);
+        AuctionWebSocketClient.getInstance().deleteAuction(dto.id)
+                .whenComplete((res, error) -> Platform.runLater(() -> {
+                    if (error == null && Boolean.TRUE.equals(res.ok)) {
+                        myAuctionDtos.removeIf(auction -> dto.id.equals(auction.id));
+                        renderMyProducts();
+                        return;
+                    }
+                    delete.setDisable(false);
+                    loadFromServer();
+                    String message = error == null && res.error != null ? res.error.message
+                            : "Xóa sản phẩm thất bại. Vui lòng thử lại.";
+                    new Alert(Alert.AlertType.ERROR, message).show();
+                }));
     }
 
     private void updateTypeFields(String type) {
@@ -330,9 +366,13 @@ public class MyProductsController {
     }
 
     private LocalDateTime parseStartTime() {
+        try {
+            startDatePicker.commitValue();
+        } catch (DateTimeException e) {
+            throw new IllegalArgumentException("Ngày bắt đầu không hợp lệ. Vui lòng chọn ngày trên lịch.");
+        }
         LocalDate date     = startDatePicker.getValue();
         String    timeText = text(startTimeField);
-        if (date == null && timeText.isEmpty()) return LocalDateTime.now();
         if (date == null)      throw new IllegalArgumentException("Vui lòng chọn ngày bắt đầu.");
         if (timeText.isEmpty()) throw new IllegalArgumentException("Vui lòng nhập giờ bắt đầu (HH:mm).");
         LocalTime time;
@@ -347,8 +387,8 @@ public class MyProductsController {
         } catch (DateTimeException e) {
             throw new IllegalArgumentException("Thời gian bắt đầu không hợp lệ.");
         }
-        if (start.isBefore(LocalDateTime.now().minusMinutes(1)))
-            throw new IllegalArgumentException("Thời gian bắt đầu phải từ bây giờ trở đi.");
+        if (!start.isAfter(LocalDateTime.now()))
+            throw new IllegalArgumentException("Vui lòng chọn giờ bắt đầu trong tương lai.");
         return start;
     }
 

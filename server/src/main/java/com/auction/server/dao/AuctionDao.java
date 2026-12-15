@@ -5,6 +5,7 @@ import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
 
 import java.sql.Connection;
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface AuctionDao {
@@ -23,9 +24,11 @@ public interface AuctionDao {
 
     void update(Auction auction) throws DataAccessException;
 
+    void startDueAuctions(LocalDateTime now);
+
     default void update(Connection connection, Auction auction) throws DataAccessException {
         update(auction);
     }
 
-    void delete(String id) throws DataAccessException;
+    void delete(String id, String itemIdToDeleteIfUnused) throws DataAccessException;
 }

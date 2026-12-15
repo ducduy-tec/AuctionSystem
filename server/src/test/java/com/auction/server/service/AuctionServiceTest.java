@@ -112,6 +112,21 @@ class AuctionServiceTest {
     }
 
     @Test
+    void sellerCanDeleteOnlyOpenFinishedOrCanceledAuctions() {
+        for (AuctionStatus status : AuctionStatus.values()) {
+            Auction auction = createAuction();
+            auction.setStatus(status);
+            if (status == AuctionStatus.RUNNING || status == AuctionStatus.PAID) {
+                assertThrows(IllegalStateException.class, () -> service.deleteAuction(auction, true));
+                assertSame(auction, auctionDao.findById(auction.getId()));
+            } else {
+                service.deleteAuction(auction, true);
+                assertNull(auctionDao.findById(auction.getId()));
+            }
+        }
+    }
+
+    @Test
     void unpaidAuctionExpiresAtPaymentDeadline() {
         Auction auction = createAuction();
         service.startAuction(auction.getId());
@@ -139,9 +154,9 @@ class AuctionServiceTest {
         Auction expired = service.createAuction("item-1", "seller-1", 100, 10,
                 pastEnd.minusHours(1), pastEnd);
         Auction stillRunning = createAuction();
-        Auction stillOpen = service.createAuction("item-1", "seller-1", 100, 10,
-                pastEnd.minusHours(1), pastEnd);
-        service.startAuction(expired.getId());
+        Auction stillOpen = createAuction();
+        assertEquals(AuctionStatus.OPEN, expired.getStatus());
+        service.startDueAuctions();
         service.startAuction(stillRunning.getId());
 
         service.autoCloseExpiredAuctions();
@@ -170,6 +185,10 @@ class AuctionServiceTest {
             return auctions.values().stream().filter(a -> a.getStatus() == status).toList();
         }
         @Override public void update(Auction auction) { auctions.put(auction.getId(), auction); }
-        @Override public void delete(String id) { auctions.remove(id); }
+        @Override public void startDueAuctions(LocalDateTime now) {
+            findByStatus(AuctionStatus.OPEN).stream().filter(a -> !now.isBefore(a.getStartTime()))
+                    .forEach(a -> a.setStatus(AuctionStatus.RUNNING));
+        }
+        @Override public void delete(String id, String itemIdToDeleteIfUnused) { auctions.remove(id); }
     }
 }

@@ -6,6 +6,7 @@ import com.auction.client.network.AuctionWebSocketClient;
 import com.auction.client.util.AuctionMapper;
 import com.auction.client.util.SceneNavigator;
 import com.auction.client.util.UserSession;
+import com.auction.common.protocol.EventType;
 import com.auction.common.protocol.dto.AuctionDTO;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -31,9 +32,13 @@ import javafx.util.Duration;
 import java.io.IOException;
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 public class HomeController {
     @FXML private TextField searchField;
@@ -58,7 +63,8 @@ public class HomeController {
     @FXML private Label  userNameLabel;
     @FXML private Label  userRoleLabel;
 
-    private final List<AuctionItem> items = new ArrayList<>();
+    private final Map<String, AuctionItem> items = new LinkedHashMap<>();
+    private final Set<String> deletedAuctionIds = new HashSet<>();
     private final List<AuctionCardController> cards = new ArrayList<>();
     private final Gson gson = new Gson();
     private Timeline countdown;
@@ -69,9 +75,18 @@ public class HomeController {
         categoryCombo.getItems().addAll("Tất cả danh mục", "Điện tử", "Nghệ thuật", "Xe cộ");
         categoryCombo.getSelectionModel().selectFirst();
         bindFilters();
-        startCountdown();
         auctionFlow.sceneProperty().addListener((obs, oldScene, newScene) -> {
-            if (newScene == null) stopCountdown();
+            AuctionWebSocketClient client = AuctionWebSocketClient.getInstance();
+            if (newScene == null) {
+                client.setEventListener(null);
+                stopCountdown();
+            } else {
+                client.setEventListener(this::handleServerEvent);
+                items.clear();
+                deletedAuctionIds.clear();
+                loadItemsFromServer();
+                startCountdown();
+            }
         });
         showHome();
 
@@ -82,20 +97,32 @@ public class HomeController {
                 (fullName != null && !fullName.isBlank()) ? fullName : "Demo User",
                 (role     != null && !role.isBlank())     ? role     : "BIDDER");
         balanceLabel.setText(formatVnd(0.0));
-        loadItemsFromServer();
+    }
+
+    private void handleServerEvent(EventType event, JsonObject data) {
+        if (event == EventType.AUCTION_CREATED) {
+            AuctionDTO dto = gson.fromJson(data.get("auction"), AuctionDTO.class);
+            if (deletedAuctionIds.contains(dto.id)) return;
+            items.putIfAbsent(dto.id, AuctionMapper.fromDTO(dto));
+            applyFilters();
+        } else if (event == EventType.AUCTION_DELETED) {
+            String id = data.get("auctionId").getAsString();
+            deletedAuctionIds.add(id);
+            if (items.remove(id) != null) applyFilters();
+        }
     }
 
     private void loadItemsFromServer() {
         AuctionWebSocketClient.getInstance().listAuctions(null, null)
                 .thenAccept(res -> Platform.runLater(() -> {
                     if (Boolean.TRUE.equals(res.ok) && res.payload != null) {
-                        items.clear();
                         JsonObject data = res.payload.getAsJsonObject();
                         JsonArray arr = data.getAsJsonArray("auctions");
                         if (arr != null) {
                             for (JsonElement el : arr) {
                                 AuctionDTO dto = gson.fromJson(el, AuctionDTO.class);
-                                items.add(AuctionMapper.fromDTO(dto));
+                                if (deletedAuctionIds.contains(dto.id)) continue;
+                                items.put(dto.id, AuctionMapper.fromDTO(dto));
                             }
                         }
                         applyFilters();
@@ -200,7 +227,7 @@ public class HomeController {
         boolean wonOnly = "won".equals(currentSection);
         String keyword  = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ROOT);
         String category = categoryCombo.getValue();
-        List<AuctionItem> visible = items.stream()
+        List<AuctionItem> visible = items.values().stream()
                 .filter(item -> !wonOnly || isWonProduct(item))
                 .filter(item -> keyword.isEmpty() || item.getName().toLowerCase(Locale.ROOT).contains(keyword))
                 .filter(item -> category == null || "Tất cả danh mục".equals(category) || item.getCategory().equals(category))
@@ -267,8 +294,10 @@ public class HomeController {
     private void startCountdown() {
         countdown = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
             boolean statusChanged = false;
-            for (AuctionItem item : items) {
+            for (AuctionItem item : items.values()) {
+                AuctionStatus previous = item.getStatus();
                 item.tick();
+                statusChanged |= previous != item.getStatus();
             }
             if (statusChanged && isFilterableSection()) {
                 applyFilters();

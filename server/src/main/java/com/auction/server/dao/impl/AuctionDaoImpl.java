@@ -80,11 +80,16 @@ public class AuctionDaoImpl implements AuctionDao {
     @Override
     public List<Auction> findByStatus(AuctionStatus status) throws DataAccessException {
         List<Auction> auctions = new ArrayList<>();
+        boolean scheduled = status == AuctionStatus.OPEN || status == AuctionStatus.RUNNING;
+        String sql = scheduled ? "SELECT * FROM auctions WHERE status IN ('OPEN', 'RUNNING')" : SELECT_BY_STATUS_SQL;
         try (Connection conn = DatabaseConnection.getInstance().getConnection();
-             PreparedStatement ps = conn.prepareStatement(SELECT_BY_STATUS_SQL)) {
-            ps.setString(1, status.name());
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            if (!scheduled) ps.setString(1, status.name());
             try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) auctions.add(mapRow(rs));
+                while (rs.next()) {
+                    Auction auction = mapRow(rs);
+                    if (auction.getStatus() == status) auctions.add(auction);
+                }
             }
             return auctions;
         } catch (SQLException e) {
@@ -115,7 +120,7 @@ public class AuctionDaoImpl implements AuctionDao {
     }
 
     @Override
-    public void delete(String id) throws DataAccessException {
+    public void delete(String id, String itemIdToDeleteIfUnused) throws DataAccessException {
         try (Connection conn = DatabaseConnection.getInstance().getConnection()) {
             conn.setAutoCommit(false);
             try {
@@ -125,6 +130,10 @@ public class AuctionDaoImpl implements AuctionDao {
                 run(conn, "DELETE FROM bids WHERE auction_id = ?", id);
                 if (run(conn, "DELETE FROM auctions WHERE id = ?", id) == 0) {
                     throw new DataAccessException("Không tìm thấy phiên đấu giá có id = " + id);
+                }
+                if (itemIdToDeleteIfUnused != null) {
+                    run(conn, "DELETE FROM items WHERE id = ? AND NOT EXISTS "
+                            + "(SELECT 1 FROM auctions WHERE item_id = items.id)", itemIdToDeleteIfUnused);
                 }
                 conn.commit();
             } catch (SQLException | RuntimeException e) {
@@ -140,6 +149,18 @@ public class AuctionDaoImpl implements AuctionDao {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, id);
             return ps.executeUpdate();
+        }
+    }
+
+    @Override
+    public void startDueAuctions(LocalDateTime now) {
+        try (Connection conn = DatabaseConnection.getInstance().getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "UPDATE auctions SET status = 'RUNNING' WHERE status = 'OPEN' AND start_time <= ?")) {
+            ps.setString(1, now.toString());
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException("Không thể mở các phiên đã đến giờ.", e);
         }
     }
 
@@ -172,6 +193,9 @@ public class AuctionDaoImpl implements AuctionDao {
         String winnerId = rs.wasNull() ? null : String.valueOf(leaderRaw);
 
         AuctionStatus status = AuctionStatus.valueOf(rs.getString("status"));
+        if (status == AuctionStatus.RUNNING && start.isAfter(LocalDateTime.now())) {
+            status = AuctionStatus.OPEN;
+        }
 
         Auction auction = new Auction(id, itemId, sellerId, currentPrice, stepPrice, start, end);
         auction.setCurrentWinnerId(winnerId);
