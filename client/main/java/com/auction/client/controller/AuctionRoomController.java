@@ -17,8 +17,11 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.application.Platform;
 import javafx.fxml.FXML;
+import javafx.scene.Node;
 import javafx.scene.chart.LineChart;
+import javafx.scene.chart.NumberAxis;
 import javafx.scene.chart.XYChart;
+import javafx.util.StringConverter;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListView;
@@ -43,7 +46,8 @@ public class AuctionRoomController {
     @FXML private Label statusLabel;
     @FXML private Label clockLabel;
     @FXML private Button exitButton;
-    @FXML private LineChart<String, Number> priceChart;
+    @FXML private LineChart<Number, Number> priceChart;
+    @FXML private NumberAxis timeAxis;
     @FXML private Label leaderNameLabel;
     @FXML private Label leaderPriceLabel;
     @FXML private ListView<String> historyListView;
@@ -59,7 +63,8 @@ public class AuctionRoomController {
     @FXML private Button enableAutoBidButton;
     @FXML private Button disableAutoBidButton;
 
-    private final XYChart.Series<String, Number> priceSeries = new XYChart.Series<>();
+    private final XYChart.Series<Number, Number> priceSeries = new XYChart.Series<>();
+    private long chartOriginMillis = -1;
     private final Gson gson = new Gson();
 
     private AuctionItem currentItem;
@@ -77,6 +82,19 @@ public class AuctionRoomController {
         statusLabel.setText("ĐANG DIỄN RA");
         priceSeries.setName("Giá cao nhất");
         priceChart.setAnimated(false);
+        priceChart.setCreateSymbols(true);
+        timeAxis.setForceZeroInRange(false);
+        timeAxis.setTickLabelFormatter(new StringConverter<>() {
+            @Override
+            public String toString(Number value) {
+                return Long.toString(Math.round(value.doubleValue()));
+            }
+
+            @Override
+            public Number fromString(String string) {
+                return 0;
+            }
+        });
         priceChart.getData().add(priceSeries);
 
         hideMessage();
@@ -96,7 +114,7 @@ public class AuctionRoomController {
         roomNameLabel.setText(item.getName());
 
         historyListView.getItems().clear();
-        priceSeries.getData().clear();
+        clearChart();
 
         currentAuctionDto = null;
         autoBidEnabled = false;
@@ -154,12 +172,12 @@ public class AuctionRoomController {
                         }
 
                         historyListView.getItems().clear();
-                        priceSeries.getData().clear();
+                        clearChart();
                         JsonArray bids = data.getAsJsonArray("recentBids");
                         if (bids != null) {
                             for (JsonElement el : bids) {
                                 BidDTO b = gson.fromJson(el, BidDTO.class);
-                                appendBidToView(b.bidderName, b.amount, toLocalDateTime(b.timestamp));
+                                appendBidToView(b.bidderName, b.amount, b.timestamp);
                             }
                         }
 
@@ -192,11 +210,11 @@ public class AuctionRoomController {
             String leaderName = data.has("leaderName") && !data.get("leaderName").isJsonNull()
                     ? data.get("leaderName").getAsString() : "Người chơi";
 
-            LocalDateTime bidTime = LocalDateTime.now();
+            long bidMillis = System.currentTimeMillis();
             if (data.has("bid") && data.get("bid").isJsonObject()) {
                 BidDTO bidDto = gson.fromJson(data.get("bid"), BidDTO.class);
                 if (bidDto.timestamp > 0) {
-                    bidTime = toLocalDateTime(bidDto.timestamp);
+                    bidMillis = bidDto.timestamp;
                 }
             }
 
@@ -229,7 +247,7 @@ public class AuctionRoomController {
                 currentAuctionDto.leaderId = leaderId;
                 currentAuctionDto.leaderName = leaderName;
             }
-            appendBidToView(leaderName, newPrice, bidTime);
+            appendBidToView(leaderName, newPrice, bidMillis);
             updatePayButtonVisibility();
         } else if (event == EventType.AUCTION_ENDED) {
             endAuction();
@@ -299,18 +317,66 @@ public class AuctionRoomController {
             currentPrice = amount;
             leaderNameLabel.setText(bidderName);
             leaderPriceLabel.setText(MONEY.format(amount) + " ₫");
-            appendBidToView(bidderName, amount, time);
+            long timestamp = time == null
+                    ? System.currentTimeMillis()
+                    : time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            appendBidToView(bidderName, amount, timestamp);
         });
     }
 
-    private void appendBidToView(String bidderName, long amount, LocalDateTime time) {
+    private void clearChart() {
+        priceSeries.getData().clear();
+        chartOriginMillis = -1;
+    }
+
+    private void appendBidToView(String bidderName, long amount, long timestampMillis) {
+        long timestamp = timestampMillis > 0 ? timestampMillis : System.currentTimeMillis();
         String displayName = (bidderName != null && !bidderName.isBlank()) ? bidderName : "Ẩn danh";
-        String t = time.format(TIME_FMT);
+        String t = toLocalDateTime(timestamp).format(TIME_FMT);
         historyListView.getItems().add(0, t + "  " + displayName + "  " + MONEY.format(amount) + " ₫");
 
-        priceSeries.getData().add(new XYChart.Data<>(t, amount));
+        if (chartOriginMillis < 0) {
+            chartOriginMillis = timestamp;
+        }
+        double x = timestamp - chartOriginMillis;
+        if (!priceSeries.getData().isEmpty()) {
+            double lastX = priceSeries.getData().get(priceSeries.getData().size() - 1).getXValue().doubleValue();
+            if (x <= lastX) {
+                x = lastX + 1;
+            }
+        }
+        XYChart.Data<Number, Number> point = new XYChart.Data<>(x, amount);
+        point.nodeProperty().addListener((obs, previous, node) -> markHighestSymbol());
+        priceSeries.getData().add(point);
         if (priceSeries.getData().size() > MAX_CHART_POINTS) {
             priceSeries.getData().remove(0);
+        }
+        markHighestSymbol();
+    }
+
+    private void markHighestSymbol() {
+        var points = priceSeries.getData();
+        int highestIndex = -1;
+        double highest = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i < points.size(); i++) {
+            double price = points.get(i).getYValue().doubleValue();
+            if (price >= highest) {
+                highest = price;
+                highestIndex = i;
+            }
+        }
+        for (int i = 0; i < points.size(); i++) {
+            Node node = points.get(i).getNode();
+            if (node == null) {
+                continue;
+            }
+            if (i == highestIndex) {
+                if (!node.getStyleClass().contains("highest-price")) {
+                    node.getStyleClass().add("highest-price");
+                }
+            } else {
+                node.getStyleClass().remove("highest-price");
+            }
         }
     }
 

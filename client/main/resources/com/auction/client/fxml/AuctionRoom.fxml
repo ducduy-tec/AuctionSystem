@@ -24,10 +24,10 @@
    <center>
       <LineChart fx:id="priceChart" styleClass="price-chart" title="Biến động giá theo thời gian" BorderPane.alignment="CENTER">
         <xAxis>
-          <CategoryAxis label="Thời gian" />
+          <NumberAxis fx:id="timeAxis" forceZeroInRange="false" label="Thời gian (ms)" side="BOTTOM" />
         </xAxis>
         <yAxis>
-          <NumberAxis forceZeroInRange="false" label="Giá(VNĐ)" side="LEFT" />
+          <NumberAxis forceZeroInRange="false" label="Giá(VNĐ)" side="LEFT" tickLabelGap="8" />
         </yAxis>
       </LineChart>
    </center>

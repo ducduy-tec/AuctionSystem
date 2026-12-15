@@ -48,7 +48,7 @@
 
 .price-chart {
     -fx-background-color: #0b0d10;
-    -fx-padding: 8 12;
+    -fx-padding: 12 18 14 56;
 }
 
 .price-chart .chart-plot-background {
@@ -77,8 +77,23 @@
     -fx-stroke-width: 2;
 }
 
-.price-chart .chart-line-symbol {
+.price-chart .chart-legend .chart-line-symbol {
     -fx-background-color: #4fb572, #0b0d10;
+    -fx-background-radius: 6px;
+    -fx-padding: 4px;
+}
+
+.price-chart .chart-content .chart-line-symbol {
+    -fx-scale-x: 0;
+    -fx-scale-y: 0;
+}
+
+.price-chart .chart-content .chart-line-symbol.highest-price {
+    -fx-scale-x: 1;
+    -fx-scale-y: 1;
+    -fx-background-color: #4fb572, #0b0d10;
+    -fx-background-radius: 6px;
+    -fx-padding: 5px;
 }
 
 .side-panel {
