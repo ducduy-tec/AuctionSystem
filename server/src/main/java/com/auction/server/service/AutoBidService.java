@@ -4,6 +4,7 @@ import com.auction.common.exception.AuctionClosedException;
 import com.auction.common.exception.DataAccessException;
 import com.auction.common.exception.InvalidBidException;
 import com.auction.common.dto.BidUpdateEvent;
+import com.auction.common.model.AntiSnipingPolicy;
 import com.auction.common.model.AutoBid;
 import com.auction.common.model.Auction;
 import com.auction.common.model.AuctionStatus;
@@ -19,7 +20,6 @@ import com.auction.server.pattern.singleton.DatabaseConnection;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,8 +30,6 @@ import java.util.concurrent.locks.ReentrantLock;
 
 public class AutoBidService {
 
-    private static final Duration ANTI_SNIPE_WINDOW = Duration.ofSeconds(30);
-    private static final Duration ANTI_SNIPE_EXTENSION = Duration.ofSeconds(30);
     private static final Comparator<AutoBid> REGISTRATION_ORDER =
             Comparator.comparing(AutoBid::getRegisteredAt,
                             Comparator.nullsLast(Comparator.naturalOrder()))
@@ -108,7 +106,7 @@ public class AutoBidService {
                 auction.setCurrentPrice(amount);
                 auction.setCurrentWinnerId(bidderId);
                 auction.setStatus(AuctionStatus.RUNNING);
-                extendForLastSecondBid(auction, manualBid.getBidTime());
+                auction.setEndTime(AntiSnipingPolicy.apply(auction.getEndTime(), manualBid.getBidTime()));
                 auctionDao.update(connection, auction);
 
                 List<BidTransaction> newBids = new ArrayList<>();
@@ -290,7 +288,7 @@ public class AutoBidService {
             auction.setCurrentPrice(amount);
             auction.setCurrentWinnerId(responder.getBidderId());
             auction.setStatus(AuctionStatus.RUNNING);
-            extendForLastSecondBid(auction, automaticBid.getBidTime());
+            auction.setEndTime(AntiSnipingPolicy.apply(auction.getEndTime(), automaticBid.getBidTime()));
             auctionDao.update(connection, auction);
         }
     }
@@ -319,14 +317,6 @@ public class AutoBidService {
         }
         if (auction.getStepPrice() <= 0 || !Double.isFinite(auction.getStepPrice())) {
             throw new IllegalStateException("Bước giá của phiên đấu giá không hợp lệ.");
-        }
-    }
-
-    private static void extendForLastSecondBid(Auction auction, LocalDateTime bidTime) {
-        LocalDateTime endTime = auction.getEndTime();
-        if (endTime != null && bidTime != null && bidTime.isBefore(endTime)
-                && Duration.between(bidTime, endTime).compareTo(ANTI_SNIPE_WINDOW) <= 0) {
-            auction.setEndTime(endTime.plus(ANTI_SNIPE_EXTENSION));
         }
     }
 

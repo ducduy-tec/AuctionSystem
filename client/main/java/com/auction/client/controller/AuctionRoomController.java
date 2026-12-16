@@ -1,5 +1,7 @@
 package com.auction.client.controller;
 
+import com.auction.common.model.AntiSnipingPolicy;
+
 import com.auction.client.model.AuctionItem;
 import com.auction.client.model.AuctionStatus;
 import com.auction.client.network.AuctionWebSocketClient;
@@ -231,7 +233,7 @@ public class AuctionRoomController {
                         setBidControlsDisabled(UserSession.getInstance().isSeller());
                     }
                     updateClockText();
-                    showMessage("Phiên được gia hạn thêm 30 giây!");
+                    showMessage(AntiSnipingPolicy.message());
                 }
             }
 
