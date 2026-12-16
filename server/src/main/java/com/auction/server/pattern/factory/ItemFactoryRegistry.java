@@ -1,8 +1,6 @@
 package com.auction.server.pattern.factory;
 import java.util.HashMap;
 import java.util.Map;
-import com.auction.common.model.item.Item;
-import java.util.UUID;
 public final class ItemFactoryRegistry {
     private static final String DEFAULT_TYPE = "ELECTRONICS";
     private final Map<String, ItemFactory> factories = new HashMap<>();

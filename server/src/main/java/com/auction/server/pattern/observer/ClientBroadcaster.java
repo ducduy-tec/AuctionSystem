@@ -30,6 +30,4 @@ public class ClientBroadcaster implements AuctionSubject {
             observer.onBidPlaced(auction, bid);
         }
     }
-
-    public int getObserverCount() {return observers.size();}
 }

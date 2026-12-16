@@ -36,6 +36,4 @@ public class BidUpdateEvent {
     public void setNewBids(List<BidTransaction> newBids) {
         this.newBids = newBids == null ? new ArrayList<>() : new ArrayList<>(newBids);
     }
-    public LocalDateTime getUpdatedAt() { return updatedAt; }
-    public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
 }

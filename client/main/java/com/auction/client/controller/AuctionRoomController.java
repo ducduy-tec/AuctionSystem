@@ -311,21 +311,6 @@ public class AuctionRoomController {
                 : (isSeller ? "Người bán (Seller) không thể đặt giá." : "Phiên không còn nhận giá."));
     }
 
-    public void onNewBid(String bidderName, long amount, LocalDateTime time) {
-        if (roomStatus != AuctionStatus.RUNNING || isTargetReached()) {
-            return;
-        }
-        Platform.runLater(() -> {
-            currentPrice = amount;
-            leaderNameLabel.setText(bidderName);
-            leaderPriceLabel.setText(MONEY.format(amount) + " ₫");
-            long timestamp = time == null
-                    ? System.currentTimeMillis()
-                    : time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
-            appendBidToView(bidderName, amount, timestamp);
-        });
-    }
-
     private void clearChart() {
         priceSeries.getData().clear();
         chartOriginMillis = -1;
@@ -662,10 +647,6 @@ public class AuctionRoomController {
         }
         updatePayButtonVisibility();
         showMessage("Quá 5 phút chưa thanh toán — phiên đã bị hủy.");
-    }
-
-    public void close() {
-        cleanupRoom();
     }
 
     private void cleanupRoom() {

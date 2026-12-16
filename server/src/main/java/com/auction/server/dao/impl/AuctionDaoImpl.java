@@ -22,7 +22,6 @@ public class AuctionDaoImpl implements AuctionDao {
     private static final String UPDATE_SQL =
             "UPDATE auctions SET item_id = ?, seller_id = ?, start_time = ?, end_time = ?, " +
             "current_price = ?, step_price = ?, current_winner_id = ?, status = ? WHERE id = ?";
-    private static final String DELETE_SQL = "DELETE FROM auctions WHERE id = ?";
 
     @Override
     public void insert(Auction auction) throws DataAccessException {

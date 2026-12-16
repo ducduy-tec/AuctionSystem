@@ -71,10 +71,6 @@ public class AuctionItem {
         return status;
     }
 
-    public void setRemainingSeconds(long remainingSeconds) {
-        this.remainingSeconds = Math.max(0, remainingSeconds);
-    }
-
     public void setStatus(AuctionStatus status) {
         this.status = status;
     }
@@ -121,7 +117,6 @@ public class AuctionItem {
         return leaderName.equals(session.getFullName()) || leaderName.equals(session.getUsername());
     }
 
-    public String getLeaderId() { return leaderId; }
     public void setLeaderId(String leaderId) { this.leaderId = leaderId; }
     public String getLeaderName() { return leaderName; }
     public void setLeaderName(String leaderName) { this.leaderName = leaderName; }

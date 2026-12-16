@@ -38,17 +38,6 @@ public class AuctionWebSocketClient extends WebSocketClient {
         return instance;
     }
 
-    public static synchronized void resetInstance(String url) {
-        try {
-            if (instance != null && instance.isOpen()) {
-                instance.close();
-            }
-            instance = new AuctionWebSocketClient(new URI(url));
-        } catch (Exception e) {
-            throw new RuntimeException("Lỗi cấu hình URL WebSocket: " + url, e);
-        }
-    }
-
     public void ensureConnected() throws InterruptedException {
         if (!isOpen()) {
             connectBlocking(5, TimeUnit.SECONDS);

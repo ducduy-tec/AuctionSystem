@@ -25,9 +25,6 @@ public final class UserSession {
         s.fullName = fullName;
         s.role     = role != null ? role.toUpperCase() : "BIDDER";
     }
-    public static void login(String username, String fullName, String role) {
-        login(null, username, fullName, role);
-    }
 
     public static void logout() {
         UserSession s = getInstance();
@@ -44,5 +41,4 @@ public final class UserSession {
 
     public boolean isSeller() { return "SELLER".equals(role); }
     public boolean isAdmin()  { return "ADMIN".equals(role);  }
-    public boolean isBidder() { return "BIDDER".equals(role) || role == null; }
 }

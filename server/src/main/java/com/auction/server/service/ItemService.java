@@ -1,10 +1,6 @@
 package com.auction.server.service;
 
-import com.auction.common.model.item.Art;
-import com.auction.common.model.item.Electronics;
 import com.auction.common.model.item.Item;
-import com.auction.common.model.item.Vehicle;
-import com.auction.server.pattern.factory.ItemFactory;
 import com.auction.server.pattern.factory.ItemFactoryRegistry;
 import com.auction.common.protocol.dto.ItemDTO;
 import com.auction.server.dao.ItemDao;
@@ -12,7 +8,6 @@ import com.auction.server.dao.impl.ItemDaoImpl;
 
 import java.util.HashMap;
 import java.util.Objects;
-import java.util.UUID;
 
 public class ItemService {
     private final ItemDao itemDao;

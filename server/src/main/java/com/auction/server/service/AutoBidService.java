@@ -45,11 +45,6 @@ public class AutoBidService {
                 () -> DatabaseConnection.getInstance().getConnection());
     }
 
-    public AutoBidService(AuctionDao auctionDao, BidDao bidDao, AutoBidDao autoBidDao) {
-        this(auctionDao, bidDao, autoBidDao,
-                () -> DatabaseConnection.getInstance().getConnection());
-    }
-
     public AutoBidService(AuctionDao auctionDao, BidDao bidDao, AutoBidDao autoBidDao,
                           ConnectionProvider connectionProvider) {
         this.auctionDao = Objects.requireNonNull(auctionDao, "auctionDao không được null");
@@ -209,42 +204,6 @@ public class AutoBidService {
             return autoBidDao.findByAuctionAndBidder(connection, auctionId, bidderId);
         } catch (SQLException e) {
             throw new DataAccessException("Không thể tải cấu hình auto bid.", e);
-        }
-    }
-
-    /** Resolves automatic responses for bids written by other room clients. */
-    public BidUpdateEvent processAfterBid(String auctionId) throws DataAccessException {
-        requireId(auctionId, "auctionId");
-        ReentrantLock lock = AuctionLockManager.lockFor(auctionId);
-        lock.lock();
-        try (Connection connection = connectionProvider.getConnection()) {
-            connection.setAutoCommit(false);
-            try {
-                Auction auction = auctionDao.findById(connection, auctionId);
-                if (auction == null) {
-                    connection.commit();
-                    return new BidUpdateEvent(auctionId, 0, null, List.of(), LocalDateTime.now());
-                }
-                if (auction.getStatus() != AuctionStatus.RUNNING
-                        || auction.getEndTime() == null
-                        || !LocalDateTime.now().isBefore(auction.getEndTime())) {
-                    connection.commit();
-                    return toEvent(auction, List.of());
-                }
-                List<BidTransaction> newBids = resolveAfterBid(connection, auction);
-                connection.commit();
-                return toEvent(auction, newBids);
-            } catch (RuntimeException e) {
-                rollback(connection, e);
-                throw e;
-            } catch (SQLException e) {
-                rollback(connection, e);
-                throw new DataAccessException("Không thể xử lý auto bid.", e);
-            }
-        } catch (SQLException e) {
-            throw new DataAccessException("Không thể mở giao dịch auto bid.", e);
-        } finally {
-            lock.unlock();
         }
     }
 

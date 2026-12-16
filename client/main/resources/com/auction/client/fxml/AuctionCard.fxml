@@ -17,7 +17,7 @@
       styleClass="auction-card">
 
     <StackPane styleClass="card-image-wrap">
-        <ImageView fx:id="imageView" fitWidth="260" fitHeight="150" preserveRatio="false"/>
+        <ImageView fitWidth="260" fitHeight="150" preserveRatio="false"/>
         <Label fx:id="imageCaption" styleClass="image-caption" StackPane.alignment="BOTTOM_LEFT"/>
     </StackPane>
 

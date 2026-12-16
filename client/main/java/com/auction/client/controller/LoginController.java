@@ -76,8 +76,6 @@ public class LoginController {
         SceneNavigator.switchRoot(loginButton, "/com/auction/client/fxml/Signup.fxml", "Auction System — Đăng ký");
     }
 
-    @FXML private void handleForgotPassword() {}
-
     private void showError(String message) {
         errorLabel.setText(message);
         errorLabel.setVisible(true);

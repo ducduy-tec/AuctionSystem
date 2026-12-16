@@ -7,14 +7,12 @@ import javafx.css.PseudoClass;
 import javafx.fxml.FXML;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.image.ImageView;
 
 import java.io.IOException;
 
 public class AuctionCardController {
     private static final PseudoClass URGENT = PseudoClass.getPseudoClass("urgent");
 
-    @FXML private ImageView imageView;
     @FXML private Label imageCaption;
     @FXML private Label nameLabel;
     @FXML private Label statusLabel;

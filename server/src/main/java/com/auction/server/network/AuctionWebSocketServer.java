@@ -40,10 +40,6 @@ public class AuctionWebSocketServer extends WebSocketServer {
     private final Map<WebSocket, AccountController.Session> sessions = new ConcurrentHashMap<>();
     private final Map<String, Set<WebSocket>> auctionRooms = new ConcurrentHashMap<>();
 
-    public AuctionWebSocketServer(int port) {
-        this(new InetSocketAddress(port));
-    }
-
     public AuctionWebSocketServer(InetSocketAddress address) {
         super(address);
         var views = new AuctionReadService();
