@@ -4,6 +4,8 @@ import com.auction.common.model.item.Art;
 import com.auction.common.model.item.Electronics;
 import com.auction.common.model.item.Item;
 import com.auction.common.model.item.Vehicle;
+import com.auction.server.pattern.factory.ItemFactory;
+import com.auction.server.pattern.factory.ItemFactoryRegistry;
 import com.auction.common.protocol.dto.ItemDTO;
 import com.auction.server.dao.ItemDao;
 import com.auction.server.dao.impl.ItemDaoImpl;
@@ -14,13 +16,17 @@ import java.util.UUID;
 
 public class ItemService {
     private final ItemDao itemDao;
-
+    private final ItemFactoryRegistry factories;
     public ItemService() {
-        this(new ItemDaoImpl());
+        this(new ItemDaoImpl(),  ItemFactoryRegistry.withDefaults());
     }
 
-    ItemService(ItemDao itemDao) {
+    ItemService(ItemDao itemDao) { 
+        this(itemDao, ItemFactoryRegistry.withDefaults());
+    }
+    ItemService(ItemDao itemDao, ItemFactoryRegistry factories    ) {
         this.itemDao = Objects.requireNonNull(itemDao, "itemDao");
+        this.factories = Objects.requireNonNull(factories, "factori");
     }
 
     public Item find(String id) {
@@ -28,26 +34,10 @@ public class ItemService {
     }
 
     public Item create(String sellerId, String type, String name, String description, long startingPrice) {
-        if (name == null || name.isBlank() || startingPrice <= 0) {
-            throw new IllegalArgumentException("Tên sản phẩm và giá khởi điểm không hợp lệ");
-        }
-        String id = UUID.randomUUID().toString();
-        String category = (type == null || type.isBlank()) ? "ELECTRONICS" : type.toUpperCase();
-        Item item = switch (category) {
-            case "ART" -> new Art();
-            case "VEHICLE" -> new Vehicle();
-            default -> new Electronics();
-        };
-        item.setId(id);
-        item.setTitle(name);
-        item.setDescription(description != null ? description : "");
-        item.setStartingPrice(startingPrice);
-        item.setSellerId(sellerId);
-
+        Item item = factories.get(type).create(sellerId, name, description, startingPrice);
         itemDao.insert(item);
         return item;
     }
-
     public static ItemDTO describe(Item item) {
         ItemDTO dto = new ItemDTO();
         dto.id = item.getId();
