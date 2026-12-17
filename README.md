@@ -207,5 +207,4 @@ Nếu không đặt `SOCKET_SERVER_URL`, client sẽ dùng cấu hình local m�
 
 ### 8. Link báo cáo và video demo
 
-* Báo cáo PDF:
-* Video demo:
+* [Báo cáo dự án (PDF)](./Baocao.pdf)
